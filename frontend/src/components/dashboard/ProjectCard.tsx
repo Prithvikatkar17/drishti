@@ -7,7 +7,6 @@ import {
   Clock,
   ArrowUpRight,
   Bookmark,
-  ExternalLink,
 } from 'lucide-react';
 import { RepositoryItem } from '@/types';
 
@@ -20,7 +19,6 @@ interface ProjectCardProps {
 export const ProjectCard: React.FC<ProjectCardProps> = ({
   repo,
   onSelect,
-  onTogglePin,
 }) => {
   const formatNumber = (num: number) => {
     if (num >= 1000) {
@@ -29,18 +27,32 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
     return num.toString();
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect(repo);
+    }
+  };
+
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(repo)}
-      className="group relative rounded-2xl bg-[#0F141F] border border-slate-800/80 p-5 hover:border-slate-700 hover:bg-[#121927] transition-all duration-200 cursor-pointer flex flex-col justify-between space-y-4"
+      onKeyDown={handleKeyDown}
+      aria-label={`Inspect demonstration repository ${repo.owner}/${repo.name}`}
+      className="group relative rounded-2xl bg-[#0F141F] border border-slate-800/80 p-5 hover:border-slate-700 hover:bg-[#121927] focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all duration-200 cursor-pointer flex flex-col justify-between space-y-4"
     >
       <div className="space-y-3">
-        {/* Header: Owner/Name + Pin */}
+        {/* Header: Owner/Name + Sample Badge & Pin */}
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
               <span className="truncate">{repo.owner}</span>
               <span>/</span>
+              <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                Sample
+              </span>
             </div>
             <h3 className="text-base font-bold text-slate-100 group-hover:text-indigo-300 transition-colors truncate font-sans">
               {repo.name}
@@ -49,7 +61,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({
 
           <div className="flex items-center gap-1.5 shrink-0">
             {repo.isPinned && (
-              <span className="p-1 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20" title="Pinned project">
+              <span className="p-1 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20" title="Pinned sample repository">
                 <Bookmark className="w-3.5 h-3.5 fill-current" />
               </span>
             )}

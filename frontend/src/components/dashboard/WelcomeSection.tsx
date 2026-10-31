@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Eye, Terminal, Sparkles, Layers, Cpu, ArrowUpRight } from 'lucide-react';
+import { Eye, Sparkles, Layers, Cpu, ArrowRight } from 'lucide-react';
 
 interface WelcomeSectionProps {
   onLearnMore?: () => void;
@@ -39,6 +39,19 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({ onLearnMore }) =
             Welcome to <strong className="text-slate-100 font-semibold font-mono">DRISHTI</strong>. Provide any public or private GitHub repository to map its full architectural blueprint, trace complex execution paths, and interrogate the codebase using context-aware AI.
           </p>
         </div>
+
+        {/* Action Button & Learn More */}
+        {onLearnMore && (
+          <div className="pt-1">
+            <button
+              onClick={onLearnMore}
+              className="inline-flex items-center gap-2 text-xs font-mono font-medium text-indigo-400 hover:text-indigo-300 transition-colors group"
+            >
+              <span>Learn how topological blueprinting works</span>
+              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          </div>
+        )}
 
         {/* Feature Highlights Pills */}
         <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3">

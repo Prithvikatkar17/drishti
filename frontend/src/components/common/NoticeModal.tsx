@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, Sparkles, CheckCircle2, GitBranch, ArrowRight, ShieldAlert } from 'lucide-react';
 
 interface NoticeModalProps {
@@ -16,10 +16,29 @@ export const NoticeModal: React.FC<NoticeModalProps> = ({
   title,
   repoUrl,
 }) => {
+  // Close on Escape key press
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    >
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity"
@@ -34,7 +53,9 @@ export const NoticeModal: React.FC<NoticeModalProps> = ({
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-100">{title}</h3>
+              <h3 id="modal-title" className="text-base font-semibold text-slate-100">
+                {title}
+              </h3>
               <p className="text-xs text-slate-400">Phase 1: Frontend Architecture</p>
             </div>
           </div>
@@ -71,7 +92,7 @@ export const NoticeModal: React.FC<NoticeModalProps> = ({
                   Ready for AI Exploration Engine Integration
                 </p>
                 <p>
-                  You are currently viewing the <span className="text-indigo-300 font-mono">DRISHTI</span> frontend preview. 
+                  You are viewing the <span className="text-indigo-300 font-mono">DRISHTI</span> frontend preview. 
                   Input validation, repository parsing, and layout components are operational.
                 </p>
                 <p className="text-slate-400">

@@ -80,17 +80,18 @@ export const Header: React.FC<HeaderProps> = ({
           </kbd>
         </button>
 
-        {/* Operational Badge */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/40 border border-emerald-800/40 text-[11px] text-emerald-300">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-          <span className="hidden sm:inline">Frontend Ready</span>
+        {/* Operational Status Badge */}
+        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300">
+          <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+          <span className="hidden sm:inline">Frontend Preview · Backend Offline</span>
+          <span className="sm:hidden">UI Only</span>
         </div>
 
         {/* GitHub link button */}
         <a
           href="https://github.com"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-800/80 transition-colors"
           aria-label="GitHub"
         >

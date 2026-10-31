@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { WelcomeSection } from '@/components/dashboard/WelcomeSection';
@@ -21,8 +21,8 @@ export default function Home() {
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
   const repoInputRef = useRef<HTMLInputElement>(null);
 
-  // Focus input handler
-  const handleFocusInput = () => {
+  // Focus input handler wrapped with useCallback to avoid unnecessary re-subscriptions
+  const handleFocusInput = useCallback(() => {
     if (currentSection !== 'dashboard') {
       setCurrentSection('dashboard');
     }
@@ -32,7 +32,7 @@ export default function Home() {
         repoInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     }, 100);
-  };
+  }, [currentSection]);
 
   // Keyboard shortcut listener for / and Cmd+K / Ctrl+K
   useEffect(() => {
@@ -53,19 +53,20 @@ export default function Home() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentSection]);
+  }, [handleFocusInput]);
 
   // Handle analyze action
   const handleAnalyzeRepo = (url: string) => {
     setTargetRepoForNotice(url);
-    setNoticeTitle('Repository Ingestion Ready');
+    const short = url.replace('https://github.com/', '');
+    setNoticeTitle(`Repository Target: ${short}`);
     setIsNoticeOpen(true);
   };
 
-  // Handle clicking a recent repository card
+  // Handle clicking a demonstration repository card
   const handleSelectRecentRepo = (repo: RepositoryItem) => {
     setTargetRepoForNotice(repo.url);
-    setNoticeTitle(`Inspect ${repo.owner}/${repo.name}`);
+    setNoticeTitle(`[Sample Data] Demonstration Repository: ${repo.owner}/${repo.name}`);
     setIsNoticeOpen(true);
   };
 
@@ -78,6 +79,14 @@ export default function Home() {
         isOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         recentCount={RECENT_REPOSITORIES.length}
+        onSelectPinnedRepo={(url) => {
+          const match = RECENT_REPOSITORIES.find((r) => r.url === url);
+          if (match) {
+            handleSelectRecentRepo(match);
+          } else {
+            handleAnalyzeRepo(url);
+          }
+        }}
       />
 
       {/* Main App Workspace */}

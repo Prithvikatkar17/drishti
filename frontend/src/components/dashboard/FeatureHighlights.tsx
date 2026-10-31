@@ -2,12 +2,8 @@
 
 import React from 'react';
 import {
-  Compass,
-  GitFork,
   MessageSquareCode,
   Network,
-  Cpu,
-  ShieldCheck,
   SearchCode,
   Sparkles,
 } from 'lucide-react';

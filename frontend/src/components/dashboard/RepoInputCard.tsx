@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   ArrowRight,
   Sparkles,
@@ -9,6 +9,7 @@ import {
   CornerDownLeft,
   X,
   Code2,
+  Loader2,
 } from 'lucide-react';
 import { GithubIcon } from '@/components/common/GithubIcon';
 import { QUICK_REPOS } from '@/data/mockData';
@@ -23,69 +24,86 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
   inputRef: externalInputRef,
 }) => {
   const [repoUrl, setRepoUrl] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [parsedRepo, setParsedRepo] = useState<{ owner: string; repo: string } | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const internalInputRef = useRef<HTMLInputElement>(null);
   const activeInputRef = externalInputRef || internalInputRef;
 
-  // Validate GitHub URL pattern
-  useEffect(() => {
+  // Pure derived state parsing for GitHub repository URL without useEffect setState
+  const { parsedRepo, syntaxError } = useMemo(() => {
     const trimmed = repoUrl.trim();
     if (!trimmed) {
-      setError(null);
-      setParsedRepo(null);
-      return;
+      return { parsedRepo: null, syntaxError: null };
     }
 
     // Accepts:
     // https://github.com/owner/repo
     // http://github.com/owner/repo
     // github.com/owner/repo
+    // git@github.com:owner/repo
     // owner/repo
-    const githubRegex = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)(?:\/.*)?$/;
-    const shorthandRegex = /^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+)$/;
+    const githubRegex = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/.*)?$/;
+    const shorthandRegex = /^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/)?$/;
+    const sshRegex = /^git@github\.com:([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/)?$/;
 
     const matchGithub = trimmed.match(githubRegex);
     const matchShorthand = trimmed.match(shorthandRegex);
+    const matchSsh = trimmed.match(sshRegex);
 
     if (matchGithub) {
-      setParsedRepo({ owner: matchGithub[1], repo: matchGithub[2].replace(/\.git$/, '') });
-      setError(null);
+      return {
+        parsedRepo: { owner: matchGithub[1], repo: matchGithub[2].replace(/\.git$/, '') },
+        syntaxError: null,
+      };
+    } else if (matchSsh) {
+      return {
+        parsedRepo: { owner: matchSsh[1], repo: matchSsh[2].replace(/\.git$/, '') },
+        syntaxError: null,
+      };
     } else if (matchShorthand) {
-      setParsedRepo({ owner: matchShorthand[1], repo: matchShorthand[2].replace(/\.git$/, '') });
-      setError(null);
+      return {
+        parsedRepo: { owner: matchShorthand[1], repo: matchShorthand[2].replace(/\.git$/, '') },
+        syntaxError: null,
+      };
     } else {
-      setParsedRepo(null);
-      if (trimmed.length > 5) {
-        setError('Please enter a valid GitHub repository URL (e.g. https://github.com/owner/repo or owner/repo)');
-      } else {
-        setError(null);
-      }
+      const err =
+        trimmed.length > 5
+          ? 'Please enter a valid GitHub repository URL (e.g. https://github.com/owner/repo, owner/repo, or git@github.com:owner/repo)'
+          : null;
+      return { parsedRepo: null, syntaxError: err };
     }
   }, [repoUrl]);
+
+  const activeError = submitError || syntaxError;
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = repoUrl.trim();
     if (!trimmed) {
-      setError('Please provide a repository URL');
+      setSubmitError('Please provide a repository URL');
       return;
     }
 
     if (!parsedRepo) {
-      setError('Invalid repository format. Use: https://github.com/owner/repo');
+      setSubmitError('Invalid repository format. Use: https://github.com/owner/repo or owner/repo');
       return;
     }
 
-    const fullUrl = trimmed.startsWith('http')
-      ? trimmed
-      : `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}`;
+    setSubmitError(null);
+    setIsSubmitting(true);
 
-    onAnalyze(fullUrl);
+    const fullUrl = `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}`;
+
+    // Brief simulated dispatch to show loading state
+    setTimeout(() => {
+      setIsSubmitting(false);
+      onAnalyze(fullUrl);
+    }, 350);
   };
 
   const handleSelectQuick = (url: string) => {
     setRepoUrl(url);
+    setSubmitError(null);
     if (activeInputRef.current) {
       activeInputRef.current.focus();
     }
@@ -93,8 +111,7 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
 
   const handleClear = () => {
     setRepoUrl('');
-    setError(null);
-    setParsedRepo(null);
+    setSubmitError(null);
     if (activeInputRef.current) {
       activeInputRef.current.focus();
     }
@@ -139,11 +156,15 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
             <input
               ref={activeInputRef}
               type="text"
+              aria-label="GitHub Repository URL"
               value={repoUrl}
-              onChange={(e) => setRepoUrl(e.target.value)}
+              onChange={(e) => {
+                setRepoUrl(e.target.value);
+                if (submitError) setSubmitError(null);
+              }}
               placeholder="https://github.com/owner/repository (e.g. facebook/react)"
               className={`w-full h-12 pl-11 pr-10 rounded-2xl bg-[#080B11] border text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none transition-all duration-200 font-mono ${
-                error
+                activeError
                   ? 'border-rose-500/60 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
                   : parsedRepo
                   ? 'border-emerald-500/50 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
@@ -167,24 +188,33 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
           {/* Analyze Repository Button */}
           <button
             type="submit"
-            disabled={!repoUrl.trim()}
+            disabled={!repoUrl.trim() || isSubmitting}
             className={`h-12 px-6 rounded-2xl flex items-center justify-center gap-2 font-medium text-sm transition-all duration-200 shadow-lg ${
-              repoUrl.trim()
+              repoUrl.trim() && !isSubmitting
                 ? 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-indigo-600/25 cursor-pointer active:scale-[0.98]'
                 : 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed shadow-none'
             }`}
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Analyze Repository</span>
-            <CornerDownLeft className="w-3.5 h-3.5 opacity-60 hidden sm:inline" />
+            {isSubmitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin text-indigo-300" />
+                <span>Validating...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" />
+                <span>Analyze Repository</span>
+                <CornerDownLeft className="w-3.5 h-3.5 opacity-60 hidden sm:inline" />
+              </>
+            )}
           </button>
         </div>
 
         {/* Validation Error Message */}
-        {error && (
-          <div className="flex items-center gap-2 text-xs text-rose-400 pt-1">
+        {activeError && (
+          <div className="flex items-center gap-2 text-xs text-rose-400 pt-1" role="alert">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-            <span>{error}</span>
+            <span>{activeError}</span>
           </div>
         )}
       </form>

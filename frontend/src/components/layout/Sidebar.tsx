@@ -6,7 +6,6 @@ import {
   Compass,
   Clock,
   Settings,
-  Sparkles,
   ChevronRight,
   FolderGit2,
   ExternalLink,
@@ -21,6 +20,7 @@ interface SidebarProps {
   isOpen: boolean;
   onCloseMobile: () => void;
   recentCount?: number;
+  onSelectPinnedRepo?: (url: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -29,6 +29,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onCloseMobile,
   recentCount = 6,
+  onSelectPinnedRepo,
 }) => {
   const navItems = [
     {
@@ -58,6 +59,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       description: 'API keys, LLM providers & UI',
     },
   ];
+
+  const handlePinnedClick = (url: string) => {
+    if (onSelectPinnedRepo) {
+      onSelectPinnedRepo(url);
+    } else {
+      onSelectSection('recent');
+    }
+    onCloseMobile();
+  };
 
   return (
     <>
@@ -138,19 +148,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </nav>
           </div>
 
-          {/* Quick Repositories Shortcut Section */}
+          {/* Demonstration Repositories Shortcut Section */}
           <div className="pt-2">
             <div className="flex items-center justify-between px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 font-mono">
-              <span>Quick Pinned</span>
+              <span className="flex items-center gap-1.5">
+                <span>Sample Repos</span>
+                <span className="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30">
+                  Demo
+                </span>
+              </span>
               <FolderGit2 className="w-3.5 h-3.5" />
             </div>
             <div className="space-y-1">
               <button
-                onClick={() => {
-                  onSelectSection('recent');
-                  onCloseMobile();
-                }}
+                onClick={() => handlePinnedClick('https://github.com/shadcn-ui/ui')}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 transition-colors"
+                title="Inspect sample repository: shadcn-ui/ui"
               >
                 <span className="flex items-center gap-2 truncate">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
@@ -159,11 +172,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <ChevronRight className="w-3 h-3 text-slate-600" />
               </button>
               <button
-                onClick={() => {
-                  onSelectSection('recent');
-                  onCloseMobile();
-                }}
+                onClick={() => handlePinnedClick('https://github.com/astral-sh/uv')}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 transition-colors"
+                title="Inspect sample repository: astral-sh/uv"
               >
                 <span className="flex items-center gap-2 truncate">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
@@ -172,11 +183,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <ChevronRight className="w-3 h-3 text-slate-600" />
               </button>
               <button
-                onClick={() => {
-                  onSelectSection('recent');
-                  onCloseMobile();
-                }}
+                onClick={() => handlePinnedClick('https://github.com/fastapi/fastapi')}
                 className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 hover:bg-slate-900/60 transition-colors"
+                title="Inspect sample repository: fastapi/fastapi"
               >
                 <span className="flex items-center gap-2 truncate">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -193,20 +202,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800/80 space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                </span>
+                <span className="flex h-2 w-2 rounded-full bg-amber-400/80 shrink-0" />
                 <span className="text-[11px] font-medium text-slate-300">
                   AI Explorer Engine
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-800/50">
-                Online
+              <span className="text-[10px] font-mono text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/50">
+                Disconnected
               </span>
             </div>
             <p className="text-[10px] text-slate-400 leading-tight">
-              Ready for repository ingestion and AST parsing.
+              Backend not connected. Running in static frontend preview mode.
             </p>
           </div>
 
@@ -216,7 +222,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <a
               href="https://github.com"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center gap-1 hover:text-slate-300 transition-colors"
             >
               <GithubIcon className="w-3.5 h-3.5" />

@@ -4,8 +4,6 @@ import React, { useState, useMemo } from 'react';
 import {
   FolderGit2,
   Search,
-  Filter,
-  Sparkles,
   ArrowRight,
   Code2,
 } from 'lucide-react';
@@ -53,7 +51,7 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
       {/* Header and Filter Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <span className="p-1 rounded-lg bg-indigo-500/10 text-indigo-400">
               <FolderGit2 className="w-4 h-4" />
             </span>
@@ -63,9 +61,13 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
             <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
               {filteredRepos.length}
             </span>
+            {/* Sample Data Indicator */}
+            <span className="text-[10px] font-mono font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25">
+              Sample Data
+            </span>
           </div>
           <p className="text-xs text-slate-400">
-            Repositories previously parsed with architectural profiles and language breakdowns.
+            Demonstration repositories illustrating architectural topologies, language breakdowns, and AST indexing.
           </p>
         </div>
 
@@ -76,6 +78,7 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
             <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
+              aria-label="Filter repositories by name or topic"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter repositories..."
@@ -99,6 +102,17 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Optional View All Button */}
+          {onViewAll && (
+            <button
+              onClick={onViewAll}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-indigo-400 hover:text-indigo-300 transition-colors"
+            >
+              <span>View all</span>
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          )}
         </div>
       </div>
 
