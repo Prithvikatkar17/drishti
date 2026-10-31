@@ -7,6 +7,8 @@ from .github_service import (
     RateLimitExceededError,
     GitHubAPIError,
 )
+from .file_filter_service import FileFilterService, FileClassification
+from .code_extraction_service import CodeExtractionService, ExtractedFile, ExtractionStatus
 
 __all__ = [
     "GitHubService",
@@ -15,5 +17,10 @@ __all__ = [
     "RepositoryAccessDeniedError",
     "RateLimitExceededError",
     "GitHubAPIError",
+    "FileFilterService",
+    "FileClassification",
+    "CodeExtractionService",
+    "ExtractedFile",
+    "ExtractionStatus",
 ]
 

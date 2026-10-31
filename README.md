@@ -8,7 +8,16 @@ DRISHTI is a developer platform designed to unpack GitHub codebases, inspect arc
 
 - **Frontend**: Next.js 16 (App Router, Turbopack, Tailwind CSS v4, Lucide Icons, TypeScript).
 - **Backend**: Python 3.10+, FastAPI, HTTPX, Pydantic v2, Uvicorn.
-- **External Integration**: Official GitHub REST API (v2022-11-28) with Git Trees API.
+- **External Integration**: Official GitHub REST API (v2022-11-28) with Git Trees API and Contents API.
+- **Intelligence & Safety**: Modular `FileFilterService` (source vs config vs binary/minified detection) and `CodeExtractionService` (safe UTF-8 content retrieval with size and rate-limit guardrails, zero execution).
+
+---
+
+## API Endpoints
+
+- `GET /health` — Health status check and configuration audit.
+- `POST /api/repositories/inspect` — Validates repository URL and retrieves real-time metadata and recursive file topology.
+- `POST /api/repositories/files` — Safely extracts source-code contents for requested or auto-discovered source files.
 
 ---
 

@@ -39,6 +39,8 @@ class Settings(BaseSettings):
         "out",
     }
     MAX_PREVIEW_ITEMS: int = 1500
+    MAX_FILES_PER_EXTRACTION: int = 50   # Phase 3: max files per /api/repositories/files call
+    MAX_FILE_SIZE_BYTES: int = 524288    # Phase 3: 512 KB per file
 
 
 settings = Settings()

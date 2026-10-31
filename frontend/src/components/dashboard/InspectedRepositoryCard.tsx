@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   Star,
   GitFork,
@@ -15,8 +15,11 @@ import {
   X,
   FileText,
   Filter,
+  Code2,
+  Loader2,
 } from 'lucide-react';
-import { InspectRepoResponse } from '@/types';
+import { InspectRepoResponse, FilesResponse } from '@/types';
+import { CodeViewer } from './CodeViewer';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -30,6 +33,78 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const { metadata, structure, rate_limit_remaining } = data;
   const [fileSearch, setFileSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'files' | 'extensions'>('files');
+
+  // Phase 3: source code extraction state
+  const [filesData, setFilesData] = useState<FilesResponse | null>(null);
+  const [isLoadingFiles, setIsLoadingFiles] = useState(false);
+  const [filesError, setFilesError] = useState<string | null>(null);
+
+  const API_BASE =
+    typeof window !== 'undefined'
+      ? (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000')
+      : 'http://localhost:8000';
+
+  const handleBrowseSource = useCallback(async () => {
+    setIsLoadingFiles(true);
+    setFilesError(null);
+    setFilesData(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/repositories/files`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: metadata.html_url }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setFilesError(json.detail ?? `Failed to fetch source files (HTTP ${res.status})`);
+      } else {
+        setFilesData(json as FilesResponse);
+      }
+    } catch {
+      setFilesError(
+        `Could not reach DRISHTI backend at ${API_BASE}. Ensure uvicorn is running.`
+      );
+    } finally {
+      setIsLoadingFiles(false);
+    }
+  }, [API_BASE, metadata.html_url]);
+
+  const handleExtractSingleFile = useCallback(
+    async (filePath: string) => {
+      setIsLoadingFiles(true);
+      setFilesError(null);
+      try {
+        const res = await fetch(`${API_BASE}/api/repositories/files`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: metadata.html_url, file_paths: [filePath] }),
+        });
+        const json = await res.json();
+        if (!res.ok) {
+          setFilesError(json.detail ?? `Failed to fetch file (HTTP ${res.status})`);
+        } else {
+          const resp = json as FilesResponse;
+          setFilesData((prev) => {
+            if (!prev) return resp;
+            const existingPaths = new Set(prev.files.map((f) => f.path));
+            const newFiles = resp.files.filter((f) => !existingPaths.has(f.path));
+            const merged = [...newFiles, ...prev.files];
+            return {
+              ...prev,
+              total_extracted: merged.filter((f) => f.status === 'success').length,
+              total_requested: merged.length,
+              files: merged,
+            };
+          });
+        }
+      } catch {
+        setFilesError(`Could not reach DRISHTI backend at ${API_BASE}.`);
+      } finally {
+        setIsLoadingFiles(false);
+      }
+    },
+    [API_BASE, metadata.html_url]
+  );
 
   // Format numbers nicely
   const formatNum = (num: number) => {
@@ -214,8 +289,8 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             </p>
           </div>
 
-          {/* Quick Metrics Pills */}
-          <div className="flex items-center gap-2 text-xs font-mono">
+          {/* Quick Metrics Pills & Action */}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
             <span className="px-2.5 py-1 rounded-xl bg-slate-900 text-slate-300 border border-slate-800">
               {formatNum(structure.total_files)} files
             </span>
@@ -225,6 +300,24 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             <span className="px-2.5 py-1 rounded-xl bg-slate-900 text-slate-300 border border-slate-800">
               {formatBytes(structure.total_size_bytes)}
             </span>
+            <button
+              onClick={handleBrowseSource}
+              disabled={isLoadingFiles}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-violet-500 transition-colors font-sans text-xs font-medium shadow-md shadow-violet-950/40"
+              title="Retrieve and explore source code contents"
+            >
+              {isLoadingFiles ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Extracting Source...</span>
+                </>
+              ) : (
+                <>
+                  <Code2 className="w-3.5 h-3.5" />
+                  <span>Explore Source Code</span>
+                </>
+              )}
+            </button>
           </div>
         </div>
 
@@ -279,18 +372,35 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
                 filteredItems.map((item, idx) => (
                   <div
                     key={`${item.path}-${idx}`}
-                    className="flex items-center justify-between px-3.5 py-2 hover:bg-slate-900/50 transition-colors"
+                    onClick={() => {
+                      if (item.type === 'blob') {
+                        handleExtractSingleFile(item.path);
+                      }
+                    }}
+                    className={`flex items-center justify-between px-3.5 py-2 transition-colors ${
+                      item.type === 'blob'
+                        ? 'cursor-pointer hover:bg-violet-950/30 group'
+                        : 'hover:bg-slate-900/50'
+                    }`}
+                    title={item.type === 'blob' ? 'Click to inspect source code' : undefined}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                       {item.type === 'tree' ? (
                         <Folder className="w-4 h-4 text-amber-400 shrink-0" />
                       ) : (
-                        <FileText className="w-4 h-4 text-slate-400 shrink-0" />
+                        <FileText className="w-4 h-4 text-slate-400 group-hover:text-violet-400 shrink-0 transition-colors" />
                       )}
-                      <span className="truncate text-slate-200">{item.path}</span>
+                      <span className="truncate text-slate-200 group-hover:text-violet-200 transition-colors">
+                        {item.path}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0 text-[11px] text-slate-500 ml-2">
+                      {item.type === 'blob' && (
+                        <span className="hidden group-hover:inline text-[10px] text-violet-400 font-sans">
+                          Inspect Code &rarr;
+                        </span>
+                      )}
                       {item.extension && (
                         <span className="px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
                           {item.extension}
@@ -349,6 +459,33 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
           </div>
         )}
       </div>
+
+      {/* Files Extraction Error Notification */}
+      {filesError && (
+        <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3 animate-in fade-in duration-150">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{filesError}</span>
+          </div>
+          <button
+            onClick={() => setFilesError(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-rose-900/40 transition-colors"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Code Viewer View */}
+      {filesData && (
+        <div className="pt-2">
+          <CodeViewer
+            filesData={filesData}
+            onClose={() => setFilesData(null)}
+          />
+        </div>
+      )}
     </section>
   );
 };

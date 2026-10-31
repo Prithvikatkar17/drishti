@@ -86,3 +86,41 @@ export interface InspectRepoResponse {
   structure: BackendStructure;
   rate_limit_remaining?: number | null;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 3: Source-code file extraction types
+// ---------------------------------------------------------------------------
+
+export type ExtractionStatus =
+  | 'success'
+  | 'skipped_binary'
+  | 'skipped_minified'
+  | 'skipped_generated'
+  | 'skipped_excluded_dir'
+  | 'skipped_unsupported'
+  | 'skipped_too_large'
+  | 'skipped_empty'
+  | 'error_not_found'
+  | 'error_rate_limit'
+  | 'error_encoding'
+  | 'error_api';
+
+export interface ExtractedFileItem {
+  path: string;
+  language: string | null;
+  size_bytes: number;
+  content: string | null;
+  status: ExtractionStatus;
+  error_message: string | null;
+}
+
+export interface FilesResponse {
+  owner: string;
+  repo: string;
+  ref: string;
+  total_requested: number;
+  total_extracted: number;
+  total_skipped: number;
+  rate_limit_remaining: number | null;
+  files: ExtractedFileItem[];
+}

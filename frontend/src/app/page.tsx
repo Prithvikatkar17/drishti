@@ -301,7 +301,7 @@ export default function Home() {
               <span className="italic">See Beyond the Code.</span>
             </div>
             <p className="text-[11px] text-slate-500 font-mono">
-              Phase 2: FastAPI Backend & Real GitHub REST API Integration
+              Phase 3: Source Code Intelligence &amp; Safe Extraction
             </p>
           </div>
         </footer>
