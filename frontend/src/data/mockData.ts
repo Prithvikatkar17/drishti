@@ -15,6 +15,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
     filesCount: 420,
     topics: ['components', 'design-system', 'react', 'tailwind'],
     isPinned: true,
+    isSample: true,
   },
   {
     id: 'astral-uv',
@@ -30,6 +31,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
     filesCount: 890,
     topics: ['rust', 'python', 'packaging', 'cli'],
     isPinned: true,
+    isSample: true,
   },
   {
     id: 'fastapi',
@@ -45,6 +47,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
     filesCount: 310,
     topics: ['api', 'python', 'asyncio', 'pydantic'],
     isPinned: false,
+    isSample: true,
   },
   {
     id: 'tailwindlabs-tailwindcss',
@@ -60,6 +63,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
     filesCount: 1450,
     topics: ['css', 'styling', 'tailwindcss', 'utility-first'],
     isPinned: false,
+    isSample: true,
   },
   {
     id: 'golang-go',
@@ -75,6 +79,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
     filesCount: 9400,
     topics: ['compiler', 'go', 'runtime', 'language'],
     isPinned: false,
+    isSample: true,
   },
   {
     id: 'facebook-react',
@@ -90,6 +95,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
     filesCount: 3200,
     topics: ['declarative', 'frontend', 'javascript', 'ui'],
     isPinned: false,
+    isSample: true,
   },
 ];
 

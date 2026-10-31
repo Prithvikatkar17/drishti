@@ -9,12 +9,14 @@ interface HeaderProps {
   currentSection: NavSection;
   onOpenMobileSidebar: () => void;
   onQuickFocusInput: () => void;
+  isBackendConnected?: boolean | null;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   currentSection,
   onOpenMobileSidebar,
   onQuickFocusInput,
+  isBackendConnected = false,
 }) => {
   const titles: Record<NavSection, { title: string; subtitle: string }> = {
     dashboard: {
@@ -81,10 +83,24 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Operational Status Badge */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] text-slate-300">
-          <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-          <span className="hidden sm:inline">Frontend Preview · Backend Offline</span>
-          <span className="sm:hidden">UI Only</span>
+        <div
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] border ${
+            isBackendConnected
+              ? 'bg-emerald-950/40 border-emerald-800/40 text-emerald-300'
+              : 'bg-slate-900 border-slate-800 text-slate-300'
+          }`}
+        >
+          <ShieldCheck
+            className={`w-3.5 h-3.5 ${
+              isBackendConnected ? 'text-emerald-400' : 'text-amber-400'
+            }`}
+          />
+          <span className="hidden sm:inline">
+            {isBackendConnected ? 'Backend Online (FastAPI)' : 'Backend Offline (:8000)'}
+          </span>
+          <span className="sm:hidden">
+            {isBackendConnected ? 'Online' : 'Offline'}
+          </span>
         </div>
 
         {/* GitHub link button */}

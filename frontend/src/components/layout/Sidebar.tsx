@@ -21,6 +21,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
   recentCount?: number;
   onSelectPinnedRepo?: (url: string) => void;
+  isBackendConnected?: boolean | null;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -30,6 +31,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   recentCount = 6,
   onSelectPinnedRepo,
+  isBackendConnected = false,
 }) => {
   const navItems = [
     {
@@ -202,17 +204,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-800/80 space-y-2">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="flex h-2 w-2 rounded-full bg-amber-400/80 shrink-0" />
+                {isBackendConnected ? (
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                ) : (
+                  <span className="flex h-2 w-2 rounded-full bg-amber-400/80 shrink-0" />
+                )}
                 <span className="text-[11px] font-medium text-slate-300">
-                  AI Explorer Engine
+                  FastAPI Engine
                 </span>
               </div>
-              <span className="text-[10px] font-mono text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/50">
-                Disconnected
+              <span
+                className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                  isBackendConnected
+                    ? 'text-emerald-400 bg-emerald-950/60 border-emerald-800/50'
+                    : 'text-amber-400 bg-amber-950/60 border-amber-800/50'
+                }`}
+              >
+                {isBackendConnected ? 'Connected' : 'Offline'}
               </span>
             </div>
             <p className="text-[10px] text-slate-400 leading-tight">
-              Backend not connected. Running in static frontend preview mode.
+              {isBackendConnected
+                ? 'Backend API running at :8000. Real GitHub REST integration active.'
+                : 'FastAPI backend offline. Start with uvicorn app.main:app.'}
             </p>
           </div>
 

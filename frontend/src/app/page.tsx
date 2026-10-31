@@ -5,23 +5,58 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
 import { WelcomeSection } from '@/components/dashboard/WelcomeSection';
 import { RepoInputCard } from '@/components/dashboard/RepoInputCard';
+import { InspectedRepositoryCard } from '@/components/dashboard/InspectedRepositoryCard';
 import { FeatureHighlights } from '@/components/dashboard/FeatureHighlights';
 import { RecentProjects } from '@/components/dashboard/RecentProjects';
 import { ExploreView } from '@/components/views/ExploreView';
 import { SettingsView } from '@/components/views/SettingsView';
 import { NoticeModal } from '@/components/common/NoticeModal';
 import { RECENT_REPOSITORIES } from '@/data/mockData';
-import { NavSection, RepositoryItem } from '@/types';
+import { NavSection, RepositoryItem, InspectRepoResponse } from '@/types';
 
 export default function Home() {
   const [currentSection, setCurrentSection] = useState<NavSection>('dashboard');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [repositories, setRepositories] = useState<RepositoryItem[]>(RECENT_REPOSITORIES);
+  const [inspectedRepoData, setInspectedRepoData] = useState<InspectRepoResponse | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [isBackendConnected, setIsBackendConnected] = useState<boolean | null>(null);
   const [targetRepoForNotice, setTargetRepoForNotice] = useState<string | null>(null);
   const [noticeTitle, setNoticeTitle] = useState<string>('Repository Validated');
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
-  const repoInputRef = useRef<HTMLInputElement>(null);
 
-  // Focus input handler wrapped with useCallback to avoid unnecessary re-subscriptions
+  const repoInputRef = useRef<HTMLInputElement>(null);
+  const inspectedSectionRef = useRef<HTMLDivElement>(null);
+
+  const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+  // Check FastAPI backend health on mount and periodically
+  useEffect(() => {
+    let isMounted = true;
+
+    const checkHealth = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/health`, { method: 'GET' });
+        if (isMounted) {
+          setIsBackendConnected(res.ok);
+        }
+      } catch {
+        if (isMounted) {
+          setIsBackendConnected(false);
+        }
+      }
+    };
+
+    checkHealth();
+    const interval = setInterval(checkHealth, 15000);
+    return () => {
+      isMounted = false;
+      clearInterval(interval);
+    };
+  }, [API_BASE]);
+
+  // Focus input handler wrapped with useCallback
   const handleFocusInput = useCallback(() => {
     if (currentSection !== 'dashboard') {
       setCurrentSection('dashboard');
@@ -37,7 +72,6 @@ export default function Home() {
   // Keyboard shortcut listener for / and Cmd+K / Ctrl+K
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger if user is already typing in an input or textarea
       if (
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA'
@@ -55,19 +89,118 @@ export default function Home() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleFocusInput]);
 
-  // Handle analyze action
-  const handleAnalyzeRepo = (url: string) => {
-    setTargetRepoForNotice(url);
-    const short = url.replace('https://github.com/', '');
-    setNoticeTitle(`Repository Target: ${short}`);
-    setIsNoticeOpen(true);
+  const getLanguageColor = (lang?: string | null): string => {
+    const colors: Record<string, string> = {
+      TypeScript: '#3178C6',
+      JavaScript: '#F7DF1E',
+      Python: '#3572A5',
+      Rust: '#DEA584',
+      Go: '#00ADD8',
+      Java: '#B07219',
+      'C++': '#F34B7D',
+      C: '#555555',
+      Ruby: '#701516',
+      PHP: '#4F5D95',
+      HTML: '#E34C26',
+      CSS: '#563D7C',
+      Swift: '#F05138',
+      Kotlin: '#A97BFF',
+      Shell: '#89E051',
+    };
+    return lang && colors[lang] ? colors[lang] : '#6366F1';
   };
 
-  // Handle clicking a demonstration repository card
+  // Real backend repository analysis handler
+  const handleAnalyzeRepo = async (url: string) => {
+    setIsAnalyzing(true);
+    setAnalysisError(null);
+
+    try {
+      const res = await fetch(`${API_BASE}/api/repositories/inspect`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        const errorDetail = data.detail || `Analysis failed with status ${res.status}`;
+        setAnalysisError(errorDetail);
+        setTargetRepoForNotice(url);
+        setNoticeTitle('Analysis Notification');
+        setIsNoticeOpen(true);
+        return;
+      }
+
+      const inspectData = data as InspectRepoResponse;
+      setInspectedRepoData(inspectData);
+      setAnalysisError(null);
+
+      // Add to recent repositories as a real inspected item
+      const newRepoItem: RepositoryItem = {
+        id: `${inspectData.metadata.owner}-${inspectData.metadata.name}`,
+        name: inspectData.metadata.name,
+        owner: inspectData.metadata.owner,
+        url: inspectData.metadata.html_url,
+        description: inspectData.metadata.description || 'No description provided.',
+        language: inspectData.metadata.language || 'Undetected',
+        languageColor: getLanguageColor(inspectData.metadata.language),
+        stars: inspectData.metadata.stars,
+        forks: inspectData.metadata.forks,
+        lastExplored: 'Just now',
+        filesCount: inspectData.structure.total_files,
+        topics: inspectData.metadata.topics,
+        isPinned: false,
+        isSample: false,
+        metadata: inspectData.metadata,
+        structure: inspectData.structure,
+      };
+
+      setRepositories((prev) => {
+        const filtered = prev.filter((r) => r.id !== newRepoItem.id);
+        return [newRepoItem, ...filtered];
+      });
+
+      if (currentSection !== 'dashboard') {
+        setCurrentSection('dashboard');
+      }
+
+      setTimeout(() => {
+        inspectedSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    } catch {
+      const msg = `Could not connect to DRISHTI FastAPI backend at ${API_BASE}. Ensure the backend server is running (uvicorn app.main:app).`;
+      setAnalysisError(msg);
+      setTargetRepoForNotice(url);
+      setNoticeTitle('Backend Offline');
+      setIsNoticeOpen(true);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  // Handle clicking a repository card in the recent grid
   const handleSelectRecentRepo = (repo: RepositoryItem) => {
-    setTargetRepoForNotice(repo.url);
-    setNoticeTitle(`[Sample Data] Demonstration Repository: ${repo.owner}/${repo.name}`);
-    setIsNoticeOpen(true);
+    if (repo.metadata && repo.structure) {
+      setInspectedRepoData({
+        metadata: repo.metadata,
+        structure: repo.structure,
+      });
+      if (currentSection !== 'dashboard') {
+        setCurrentSection('dashboard');
+      }
+      setTimeout(() => {
+        inspectedSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 100);
+    } else {
+      // It is a sample demonstration repository
+      setTargetRepoForNotice(repo.url);
+      setNoticeTitle(`[Sample Data] Demonstration Repository: ${repo.owner}/${repo.name}`);
+      setIsNoticeOpen(true);
+    }
   };
 
   return (
@@ -78,14 +211,10 @@ export default function Home() {
         onSelectSection={(section) => setCurrentSection(section)}
         isOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
-        recentCount={RECENT_REPOSITORIES.length}
+        recentCount={repositories.length}
+        isBackendConnected={isBackendConnected}
         onSelectPinnedRepo={(url) => {
-          const match = RECENT_REPOSITORIES.find((r) => r.url === url);
-          if (match) {
-            handleSelectRecentRepo(match);
-          } else {
-            handleAnalyzeRepo(url);
-          }
+          handleAnalyzeRepo(url);
         }}
       />
 
@@ -96,6 +225,7 @@ export default function Home() {
           currentSection={currentSection}
           onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
           onQuickFocusInput={handleFocusInput}
+          isBackendConnected={isBackendConnected}
         />
 
         {/* Dynamic Main Body Content */}
@@ -109,14 +239,26 @@ export default function Home() {
               <RepoInputCard
                 onAnalyze={handleAnalyzeRepo}
                 inputRef={repoInputRef}
+                isLoading={isAnalyzing}
+                apiError={analysisError}
               />
 
-              {/* 3. Core Capability Highlights */}
+              {/* 3. Real Inspected Repository Results */}
+              {inspectedRepoData && (
+                <div ref={inspectedSectionRef} className="scroll-mt-20">
+                  <InspectedRepositoryCard
+                    data={inspectedRepoData}
+                    onClear={() => setInspectedRepoData(null)}
+                  />
+                </div>
+              )}
+
+              {/* 4. Core Capability Highlights */}
               <FeatureHighlights />
 
-              {/* 4. Recent Projects Grid */}
+              {/* 5. Recent Projects Grid */}
               <RecentProjects
-                repositories={RECENT_REPOSITORIES}
+                repositories={repositories}
                 onSelectRepo={handleSelectRecentRepo}
                 onViewAll={() => setCurrentSection('recent')}
               />
@@ -132,8 +274,16 @@ export default function Home() {
 
           {currentSection === 'recent' && (
             <div className="space-y-6 animate-in fade-in duration-200">
+              {inspectedRepoData && (
+                <div className="mb-6">
+                  <InspectedRepositoryCard
+                    data={inspectedRepoData}
+                    onClear={() => setInspectedRepoData(null)}
+                  />
+                </div>
+              )}
               <RecentProjects
-                repositories={RECENT_REPOSITORIES}
+                repositories={repositories}
                 onSelectRepo={handleSelectRecentRepo}
               />
             </div>
@@ -151,7 +301,7 @@ export default function Home() {
               <span className="italic">See Beyond the Code.</span>
             </div>
             <p className="text-[11px] text-slate-500 font-mono">
-              Phase 1: Developer Tool Frontend Dashboard
+              Phase 2: FastAPI Backend & Real GitHub REST API Integration
             </p>
           </div>
         </footer>

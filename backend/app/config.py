@@ -1,0 +1,45 @@
+from typing import List, Set, Optional
+import os
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    GITHUB_TOKEN: Optional[str] = None
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    CORS_ORIGINS: List[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:3001",
+    ]
+    GITHUB_API_BASE: str = "https://api.github.com"
+    EXCLUDED_DIRECTORIES: Set[str] = {
+        "node_modules",
+        ".git",
+        "dist",
+        "build",
+        ".next",
+        ".turbo",
+        "__pycache__",
+        ".venv",
+        "venv",
+        ".idea",
+        ".vscode",
+        "coverage",
+        ".gradle",
+        "vendor",
+        "target",
+        ".pytest_cache",
+        "out",
+    }
+    MAX_PREVIEW_ITEMS: int = 1500
+
+
+settings = Settings()
+

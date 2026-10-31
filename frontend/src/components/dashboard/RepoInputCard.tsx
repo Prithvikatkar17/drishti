@@ -17,15 +17,18 @@ import { QUICK_REPOS } from '@/data/mockData';
 interface RepoInputCardProps {
   onAnalyze: (url: string) => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  isLoading?: boolean;
+  apiError?: string | null;
 }
 
 export const RepoInputCard: React.FC<RepoInputCardProps> = ({
   onAnalyze,
   inputRef: externalInputRef,
+  isLoading = false,
+  apiError = null,
 }) => {
   const [repoUrl, setRepoUrl] = useState('');
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const internalInputRef = useRef<HTMLInputElement>(null);
   const activeInputRef = externalInputRef || internalInputRef;
 
@@ -74,7 +77,7 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
     }
   }, [repoUrl]);
 
-  const activeError = submitError || syntaxError;
+  const activeError = submitError || syntaxError || apiError;
 
   const handleSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -90,15 +93,8 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
     }
 
     setSubmitError(null);
-    setIsSubmitting(true);
-
     const fullUrl = `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}`;
-
-    // Brief simulated dispatch to show loading state
-    setTimeout(() => {
-      setIsSubmitting(false);
-      onAnalyze(fullUrl);
-    }, 350);
+    onAnalyze(fullUrl);
   };
 
   const handleSelectQuick = (url: string) => {
@@ -130,7 +126,7 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
             </h2>
           </div>
           <p className="text-xs text-slate-400">
-            Enter any public GitHub repository to index AST structures, trace modules, and query the code.
+            Enter any public GitHub repository to retrieve live metadata and its recursive file tree via FastAPI backend.
           </p>
         </div>
 
@@ -188,17 +184,17 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
           {/* Analyze Repository Button */}
           <button
             type="submit"
-            disabled={!repoUrl.trim() || isSubmitting}
+            disabled={!repoUrl.trim() || isLoading}
             className={`h-12 px-6 rounded-2xl flex items-center justify-center gap-2 font-medium text-sm transition-all duration-200 shadow-lg ${
-              repoUrl.trim() && !isSubmitting
+              repoUrl.trim() && !isLoading
                 ? 'bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-indigo-600/25 cursor-pointer active:scale-[0.98]'
                 : 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed shadow-none'
             }`}
           >
-            {isSubmitting ? (
+            {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin text-indigo-300" />
-                <span>Validating...</span>
+                <span>Inspecting Repository...</span>
               </>
             ) : (
               <>
