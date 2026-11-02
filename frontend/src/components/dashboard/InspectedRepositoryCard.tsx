@@ -5,16 +5,13 @@ import {
   Star,
   GitFork,
   FolderGit2,
-  FileCode,
   Folder,
   ExternalLink,
   Search,
-  CheckCircle2,
   Calendar,
   AlertCircle,
   X,
   FileText,
-  Filter,
   Code2,
   Loader2,
   BrainCircuit,
@@ -32,16 +29,16 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   data,
   onClear,
 }) => {
-  const { metadata, structure, rate_limit_remaining } = data;
+  const { metadata, structure } = data;
   const [fileSearch, setFileSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'files' | 'extensions'>('files');
 
-  // Phase 3: source code extraction state
+  // Source code extraction state
   const [filesData, setFilesData] = useState<FilesResponse | null>(null);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);
 
-  // Phase 4: AST parsing & code intelligence state
+  // AST parsing & code intelligence state
   const [intelligenceData, setIntelligenceData] = useState<AnalyzeRepoResponse | null>(null);
   const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
   const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
@@ -54,7 +51,6 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const handleAnalyzeIntelligence = useCallback(async () => {
     setIsAnalyzingCode(true);
     setIntelligenceError(null);
-    setIntelligenceData(null);
     try {
       const res = await fetch(`${API_BASE}/api/repositories/analyze`, {
         method: 'POST',
@@ -79,7 +75,6 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const handleBrowseSource = useCallback(async () => {
     setIsLoadingFiles(true);
     setFilesError(null);
-    setFilesData(null);
     try {
       const res = await fetch(`${API_BASE}/api/repositories/files`, {
         method: 'POST',
@@ -138,12 +133,8 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
     [API_BASE, metadata.html_url]
   );
 
-  // Format numbers nicely
-  const formatNum = (num: number) => {
-    return num.toLocaleString();
-  };
+  const formatNum = (num: number) => num.toLocaleString();
 
-  // Format bytes into KB/MB
   const formatBytes = (bytes: number) => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -152,13 +143,13 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   };
 
-  // Filter tree items by search
   const filteredItems = useMemo(() => {
     if (!fileSearch.trim()) return structure.items;
     const q = fileSearch.toLowerCase().trim();
-    return structure.items.filter((item) =>
-      item.path.toLowerCase().includes(q) ||
-      (item.extension && item.extension.toLowerCase().includes(q))
+    return structure.items.filter(
+      (item) =>
+        item.path.toLowerCase().includes(q) ||
+        (item.extension && item.extension.toLowerCase().includes(q))
     );
   }, [structure.items, fileSearch]);
 
@@ -173,251 +164,252 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
     C: '#555555',
     Ruby: '#701516',
     PHP: '#4F5D95',
-    HTML: '#E34C26',
-    CSS: '#563D7C',
-    Swift: '#F05138',
-    Kotlin: '#A97BFF',
-    Shell: '#89E051',
   };
 
   const langColor = metadata.language ? languageColors[metadata.language] || '#6366F1' : '#6366F1';
 
   return (
-    <section className="rounded-3xl bg-[#0F141F] border border-indigo-500/30 p-5 sm:p-7 shadow-2xl shadow-indigo-950/30 space-y-6 animate-in fade-in zoom-in-98 duration-200">
-      {/* Top Header: Target Repo + Close */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-slate-800">
-        <div className="space-y-2">
-          {/* Eyebrow & Badges */}
-          <div className="flex items-center gap-2 flex-wrap text-xs">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/60 text-emerald-400 border border-emerald-800/60 font-mono">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Real GitHub API Data</span>
+    <section className="rounded-2xl bg-[#0B0F17] border border-slate-800/90 p-5 sm:p-6 space-y-5 animate-in fade-in duration-150">
+      {/* 1. Header: Repository Coordinates & Description */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-slate-800">
+        <div className="space-y-1.5 max-w-3xl">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 font-mono text-[11px] border border-slate-800 uppercase">
+              {metadata.visibility}
             </span>
-
-            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-[11px] border border-slate-700">
-              {metadata.visibility.toUpperCase()}
-            </span>
-
-            <span className="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-[11px] border border-slate-700">
+            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 font-mono text-[11px] border border-slate-800">
               Branch: {metadata.default_branch}
             </span>
-
-            {rate_limit_remaining !== null && rate_limit_remaining !== undefined && (
-              <span className="px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 font-mono text-[11px] border border-slate-800">
-                Rate Limit Remaining: {rate_limit_remaining}
-              </span>
-            )}
           </div>
 
-          {/* Repo Full Name */}
-          <div className="flex items-center gap-3 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-bold text-white font-sans tracking-tight">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="text-lg sm:text-xl font-bold text-white font-sans tracking-tight">
               {metadata.owner} <span className="text-slate-500 font-light">/</span> {metadata.name}
             </h2>
             <a
               href={metadata.html_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-indigo-400 hover:text-indigo-300 transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-violet-400 hover:text-violet-300 transition-colors"
             >
-              <span>View on GitHub</span>
+              <span>GitHub</span>
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>
 
-          {/* Description */}
           {metadata.description && (
-            <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               {metadata.description}
             </p>
           )}
-
-          {/* Topics */}
-          {metadata.topics && metadata.topics.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {metadata.topics.map((topic) => (
-                <span
-                  key={topic}
-                  className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 text-indigo-300 border border-slate-800"
-                >
-                  #{topic}
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
-        {/* Clear / Dismiss Button */}
         <button
           onClick={onClear}
-          className="p-2 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors self-start"
+          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition-colors self-start"
           aria-label="Dismiss analysis preview"
-          title="Dismiss analysis preview"
+          title="Dismiss analysis"
         >
           <X className="w-5 h-5" />
         </button>
       </div>
 
-      {/* Primary Metrics Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+      {/* 2. Repository Statistics Bar */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80 space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
             <Star className="w-3.5 h-3.5 text-amber-400" />
-            <span>GitHub Stars</span>
+            <span>Stars</span>
           </div>
-          <p className="text-base sm:text-lg font-bold text-white font-mono">
-            {formatNum(metadata.stars)}
-          </p>
+          <p className="text-base font-semibold text-white font-mono">{formatNum(metadata.stars)}</p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+        <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80 space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
             <GitFork className="w-3.5 h-3.5 text-slate-400" />
             <span>Forks</span>
           </div>
-          <p className="text-base sm:text-lg font-bold text-white font-mono">
-            {formatNum(metadata.forks)}
-          </p>
+          <p className="text-base font-semibold text-white font-mono">{formatNum(metadata.forks)}</p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+        <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80 space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
-            <span
-              className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: langColor }}
-            />
+            <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: langColor }} />
             <span>Primary Lang</span>
           </div>
-          <p className="text-base sm:text-lg font-bold text-white font-mono truncate">
+          <p className="text-base font-semibold text-white font-mono truncate">
             {metadata.language || 'Undetected'}
           </p>
         </div>
 
-        <div className="p-3.5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+        <div className="p-3 rounded-xl bg-slate-900/50 border border-slate-800/80 space-y-0.5">
           <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
             <Calendar className="w-3.5 h-3.5 text-cyan-400" />
             <span>Created</span>
           </div>
-          <p className="text-xs sm:text-sm font-semibold text-slate-200 font-mono truncate">
+          <p className="text-xs sm:text-sm font-semibold text-slate-200 font-mono truncate pt-0.5">
             {new Date(metadata.created_at).toLocaleDateString()}
           </p>
         </div>
       </div>
 
-      {/* Codebase Structure Summary */}
-      <div className="rounded-2xl bg-[#080B11] border border-slate-800/80 p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="p-1 rounded-lg bg-indigo-500/10 text-indigo-400">
-                <FolderGit2 className="w-4 h-4" />
-              </span>
-              <h3 className="text-sm sm:text-base font-semibold text-slate-100 font-sans">
-                Repository File & Directory Topology
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400">
-              Retrieved recursively via GitHub Git Trees API. Excludes build artifacts and dependencies.
-            </p>
+      {/* 3. Primary / Secondary Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-900/40 border border-slate-800">
+        <div className="space-y-0.5">
+          <span className="text-xs font-semibold text-slate-200 block">Deep Code Analysis</span>
+          <p className="text-[11px] text-slate-400">
+            Inspect source syntax, code symbols, and cross-file import relationships.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Secondary Action: Explore Source Code */}
+          <button
+            onClick={handleBrowseSource}
+            disabled={isLoadingFiles || isAnalyzingCode}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              filesData
+                ? 'bg-slate-800 text-white border-slate-700'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Browse source files and view file contents"
+          >
+            {isLoadingFiles ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Loading Source...</span>
+              </>
+            ) : (
+              <>
+                <Code2 className="w-3.5 h-3.5 text-slate-400" />
+                <span>Explore Source</span>
+              </>
+            )}
+          </button>
+
+          {/* Primary Action: Code Intelligence */}
+          <button
+            onClick={handleAnalyzeIntelligence}
+            disabled={isAnalyzingCode || isLoadingFiles}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white font-medium text-xs transition-colors shadow-sm"
+            title="Run Tree-sitter AST parsing, symbol indexing, and dependency analysis"
+          >
+            {isAnalyzingCode ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Analyzing AST...</span>
+              </>
+            ) : (
+              <>
+                <BrainCircuit className="w-3.5 h-3.5" />
+                <span>Code Intelligence</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Error Notices */}
+      {intelligenceError && (
+        <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{intelligenceError}</span>
+          </div>
+          <button onClick={() => setIntelligenceError(null)} className="text-slate-400 hover:text-slate-200">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {filesError && (
+        <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{filesError}</span>
+          </div>
+          <button onClick={() => setFilesError(null)} className="text-slate-400 hover:text-slate-200">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Code Intelligence View (when open) */}
+      {intelligenceData && (
+        <div className="pt-1">
+          <CodeIntelligenceView
+            data={intelligenceData}
+            onClose={() => setIntelligenceData(null)}
+            onSelectFile={(path) => handleExtractSingleFile(path)}
+          />
+        </div>
+      )}
+
+      {/* Code Viewer View (when open) */}
+      {filesData && (
+        <div className="pt-1">
+          <CodeViewer filesData={filesData} onClose={() => setFilesData(null)} />
+        </div>
+      )}
+
+      {/* 4. Repository File Topology & Tree Browser */}
+      <div className="rounded-xl border border-slate-800/80 p-4 space-y-3 bg-[#080B12]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FolderGit2 className="w-4 h-4 text-violet-400" />
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-100 font-sans">
+              Repository Topology
+            </h3>
+            <span className="text-[11px] font-mono text-slate-500">
+              ({formatNum(structure.total_files)} files · {formatNum(structure.total_directories)} folders · {formatBytes(structure.total_size_bytes)})
+            </span>
           </div>
 
-          {/* Quick Metrics Pills & Action */}
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span className="px-2.5 py-1 rounded-xl bg-slate-900 text-slate-300 border border-slate-800">
-              {formatNum(structure.total_files)} files
-            </span>
-            <span className="px-2.5 py-1 rounded-xl bg-slate-900 text-slate-300 border border-slate-800">
-              {formatNum(structure.total_directories)} folders
-            </span>
-            <span className="px-2.5 py-1 rounded-xl bg-slate-900 text-slate-300 border border-slate-800">
-              {formatBytes(structure.total_size_bytes)}
-            </span>
-            <button
-              onClick={handleBrowseSource}
-              disabled={isLoadingFiles || isAnalyzingCode}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-violet-500 transition-colors font-sans text-xs font-medium shadow-md shadow-violet-950/40"
-              title="Retrieve and explore source code contents"
-            >
-              {isLoadingFiles ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Extracting Source...</span>
-                </>
-              ) : (
-                <>
-                  <Code2 className="w-3.5 h-3.5" />
-                  <span>Explore Source Code</span>
-                </>
-              )}
-            </button>
-            <button
-              onClick={handleAnalyzeIntelligence}
-              disabled={isAnalyzingCode || isLoadingFiles}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-indigo-500 transition-colors font-sans text-xs font-medium shadow-md shadow-indigo-950/40"
-              title="Parse AST, index symbols, and analyze dependencies"
-            >
-              {isAnalyzingCode ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Parsing AST...</span>
-                </>
-              ) : (
-                <>
-                  <BrainCircuit className="w-3.5 h-3.5" />
-                  <span>Code Intelligence</span>
-                </>
-              )}
-            </button>
+          {/* Tab Selector & Search */}
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+              <button
+                onClick={() => setActiveTab('files')}
+                className={`px-2 py-1 rounded text-xs font-mono transition-colors ${
+                  activeTab === 'files'
+                    ? 'bg-violet-600 text-white font-medium'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Files ({filteredItems.length})
+              </button>
+              <button
+                onClick={() => setActiveTab('extensions')}
+                className={`px-2 py-1 rounded text-xs font-mono transition-colors ${
+                  activeTab === 'extensions'
+                    ? 'bg-violet-600 text-white font-medium'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Extensions
+              </button>
+            </div>
+
+            {activeTab === 'files' && (
+              <div className="relative">
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  aria-label="Filter files"
+                  value={fileSearch}
+                  onChange={(e) => setFileSearch(e.target.value)}
+                  placeholder="Filter path..."
+                  className="h-7 pl-7 pr-2.5 rounded-lg bg-[#0F141F] border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-violet-500 font-mono w-36 sm:w-44"
+                />
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Tab Controls & File Search */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-800/60">
-          <div className="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-800 w-fit">
-            <button
-              onClick={() => setActiveTab('files')}
-              className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors flex items-center gap-1.5 ${
-                activeTab === 'files'
-                  ? 'bg-indigo-600 text-white font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <FileCode className="w-3.5 h-3.5" />
-              <span>Tree Files ({filteredItems.length})</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('extensions')}
-              className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors flex items-center gap-1.5 ${
-                activeTab === 'extensions'
-                  ? 'bg-indigo-600 text-white font-semibold'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Filter className="w-3.5 h-3.5" />
-              <span>Extensions ({Object.keys(structure.extension_breakdown).length})</span>
-            </button>
-          </div>
-
-          {/* Search Box */}
-          {activeTab === 'files' && (
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-              <input
-                type="text"
-                aria-label="Filter repository files"
-                value={fileSearch}
-                onChange={(e) => setFileSearch(e.target.value)}
-                placeholder="Search file path or ext..."
-                className="h-8 pl-8 pr-3 rounded-xl bg-[#0F141F] border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-indigo-500 font-mono w-full sm:w-60"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Content Tab 1: File Browser */}
+        {/* Tab 1: File Browser */}
         {activeTab === 'files' && (
-          <div className="rounded-xl border border-slate-800/80 overflow-hidden bg-[#0A0E17]">
-            <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/60 font-mono text-xs">
+          <div className="rounded-lg border border-slate-800/80 overflow-hidden bg-[#0A0D15]">
+            <div className="max-h-64 overflow-y-auto divide-y divide-slate-800/60 font-mono text-xs">
               {filteredItems.length > 0 ? (
                 filteredItems.map((item, idx) => (
                   <div
@@ -427,33 +419,28 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
                         handleExtractSingleFile(item.path);
                       }
                     }}
-                    className={`flex items-center justify-between px-3.5 py-2 transition-colors ${
+                    className={`flex items-center justify-between px-3 py-1.5 transition-colors ${
                       item.type === 'blob'
-                        ? 'cursor-pointer hover:bg-violet-950/30 group'
-                        : 'hover:bg-slate-900/50'
+                        ? 'cursor-pointer hover:bg-violet-950/20 group'
+                        : 'hover:bg-slate-900/40'
                     }`}
                     title={item.type === 'blob' ? 'Click to inspect source code' : undefined}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
                       {item.type === 'tree' ? (
-                        <Folder className="w-4 h-4 text-amber-400 shrink-0" />
+                        <Folder className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       ) : (
-                        <FileText className="w-4 h-4 text-slate-400 group-hover:text-violet-400 shrink-0 transition-colors" />
+                        <FileText className="w-3.5 h-3.5 text-slate-500 group-hover:text-violet-400 shrink-0 transition-colors" />
                       )}
-                      <span className="truncate text-slate-200 group-hover:text-violet-200 transition-colors">
+                      <span className="truncate text-slate-300 group-hover:text-violet-200 transition-colors text-xs">
                         {item.path}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0 text-[11px] text-slate-500 ml-2">
+                    <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 ml-2">
                       {item.type === 'blob' && (
                         <span className="hidden group-hover:inline text-[10px] text-violet-400 font-sans">
-                          Inspect Code &rarr;
-                        </span>
-                      )}
-                      {item.extension && (
-                        <span className="px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                          {item.extension}
+                          Inspect &rarr;
                         </span>
                       )}
                       {item.size !== null && item.size !== undefined && (
@@ -463,107 +450,35 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
                   </div>
                 ))
               ) : (
-                <div className="p-8 text-center text-xs text-slate-500">
+                <div className="p-6 text-center text-xs text-slate-500">
                   No files matched &quot;{fileSearch}&quot;
                 </div>
-              )}
-            </div>
-
-            {/* Tree Footer notice */}
-            <div className="p-2.5 border-t border-slate-800/80 bg-slate-900/60 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span className="flex items-center gap-1.5">
-                <AlertCircle className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Excluded: node_modules, .git, dist, build, .next, etc.</span>
-              </span>
-              {structure.truncated && (
-                <span className="text-amber-400">Tree was truncated by GitHub API (&gt;100k nodes)</span>
               )}
             </div>
           </div>
         )}
 
-        {/* Content Tab 2: Extension Breakdown */}
+        {/* Tab 2: Extension Breakdown */}
         {activeTab === 'extensions' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-            {Object.entries(structure.extension_breakdown).map(([ext, count]) => {
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            {Object.entries(structure.extension_breakdown).slice(0, 12).map(([ext, count]) => {
               const pct = ((count / structure.total_files) * 100).toFixed(1);
               return (
                 <div
                   key={ext}
-                  className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between"
+                  className="p-2.5 rounded-lg bg-slate-900/60 border border-slate-800 flex items-center justify-between text-xs font-mono"
                 >
-                  <div className="space-y-0.5 min-w-0">
-                    <span className="text-xs font-mono font-semibold text-slate-200 truncate block">
-                      {ext}
-                    </span>
-                    <span className="text-[10px] text-slate-500 font-mono">
-                      {pct}% of codebase
-                    </span>
+                  <div className="min-w-0">
+                    <span className="text-slate-200 font-medium truncate block">{ext}</span>
+                    <span className="text-[10px] text-slate-500">{pct}%</span>
                   </div>
-                  <span className="text-xs font-mono font-bold text-indigo-400 bg-indigo-950/60 px-2 py-0.5 rounded border border-indigo-800/40">
-                    {formatNum(count)}
-                  </span>
+                  <span className="text-violet-400 font-semibold">{count}</span>
                 </div>
               );
             })}
           </div>
         )}
       </div>
-
-      {/* Files Extraction Error Notification */}
-      {filesError && (
-        <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3 animate-in fade-in duration-150">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>{filesError}</span>
-          </div>
-          <button
-            onClick={() => setFilesError(null)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-rose-900/40 transition-colors"
-            aria-label="Dismiss error"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Code Intelligence Error Notification */}
-      {intelligenceError && (
-        <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3 animate-in fade-in duration-150">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>{intelligenceError}</span>
-          </div>
-          <button
-            onClick={() => setIntelligenceError(null)}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-rose-900/40 transition-colors"
-            aria-label="Dismiss intelligence error"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Code Intelligence View */}
-      {intelligenceData && (
-        <div className="pt-2">
-          <CodeIntelligenceView
-            data={intelligenceData}
-            onClose={() => setIntelligenceData(null)}
-            onSelectFile={(path) => handleExtractSingleFile(path)}
-          />
-        </div>
-      )}
-
-      {/* Code Viewer View */}
-      {filesData && (
-        <div className="pt-2">
-          <CodeViewer
-            filesData={filesData}
-            onClose={() => setFilesData(null)}
-          />
-        </div>
-      )}
     </section>
   );
 };

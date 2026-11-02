@@ -219,7 +219,7 @@ export default function Home() {
       />
 
       {/* Main App Workspace */}
-      <div className="flex-1 lg:pl-72 flex flex-col min-h-screen">
+      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
         {/* Sticky Top Header */}
         <Header
           currentSection={currentSection}
@@ -229,13 +229,13 @@ export default function Home() {
         />
 
         {/* Dynamic Main Body Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
           {currentSection === 'dashboard' && (
             <>
-              {/* 1. Welcome & Vision Section */}
+              {/* 1. Compact Welcome Section */}
               <WelcomeSection onLearnMore={() => setCurrentSection('explore')} />
 
-              {/* 2. Repository URL Input Field & Action */}
+              {/* 2. Primary Repository Input */}
               <RepoInputCard
                 onAnalyze={handleAnalyzeRepo}
                 inputRef={repoInputRef}
@@ -253,15 +253,16 @@ export default function Home() {
                 </div>
               )}
 
-              {/* 4. Core Capability Highlights */}
-              <FeatureHighlights />
-
-              {/* 5. Recent Projects Grid */}
+              {/* 4. Recent Projects (Directly below repository input) */}
               <RecentProjects
                 repositories={repositories}
                 onSelectRepo={handleSelectRecentRepo}
                 onViewAll={() => setCurrentSection('recent')}
+                limit={3}
               />
+
+              {/* 5. Core Capabilities & Roadmap */}
+              <FeatureHighlights />
             </>
           )}
 
@@ -269,6 +270,8 @@ export default function Home() {
             <ExploreView
               onReturnToDashboard={() => setCurrentSection('dashboard')}
               onExploreRepo={handleAnalyzeRepo}
+              inspectedRepoData={inspectedRepoData}
+              onClearInspected={() => setInspectedRepoData(null)}
             />
           )}
 
