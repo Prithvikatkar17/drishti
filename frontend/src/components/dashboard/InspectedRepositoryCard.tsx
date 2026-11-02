@@ -17,9 +17,11 @@ import {
   Filter,
   Code2,
   Loader2,
+  BrainCircuit,
 } from 'lucide-react';
-import { InspectRepoResponse, FilesResponse } from '@/types';
+import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse } from '@/types';
 import { CodeViewer } from './CodeViewer';
+import { CodeIntelligenceView } from './CodeIntelligenceView';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -39,10 +41,40 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [filesError, setFilesError] = useState<string | null>(null);
 
+  // Phase 4: AST parsing & code intelligence state
+  const [intelligenceData, setIntelligenceData] = useState<AnalyzeRepoResponse | null>(null);
+  const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
+  const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
+
   const API_BASE =
     typeof window !== 'undefined'
       ? (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000')
       : 'http://localhost:8000';
+
+  const handleAnalyzeIntelligence = useCallback(async () => {
+    setIsAnalyzingCode(true);
+    setIntelligenceError(null);
+    setIntelligenceData(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/repositories/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: metadata.html_url }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setIntelligenceError(json.detail ?? `AST analysis failed (HTTP ${res.status})`);
+      } else {
+        setIntelligenceData(json as AnalyzeRepoResponse);
+      }
+    } catch {
+      setIntelligenceError(
+        `Could not reach DRISHTI backend at ${API_BASE}. Ensure uvicorn is running.`
+      );
+    } finally {
+      setIsAnalyzingCode(false);
+    }
+  }, [API_BASE, metadata.html_url]);
 
   const handleBrowseSource = useCallback(async () => {
     setIsLoadingFiles(true);
@@ -302,7 +334,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             </span>
             <button
               onClick={handleBrowseSource}
-              disabled={isLoadingFiles}
+              disabled={isLoadingFiles || isAnalyzingCode}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-violet-500 transition-colors font-sans text-xs font-medium shadow-md shadow-violet-950/40"
               title="Retrieve and explore source code contents"
             >
@@ -315,6 +347,24 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
                 <>
                   <Code2 className="w-3.5 h-3.5" />
                   <span>Explore Source Code</span>
+                </>
+              )}
+            </button>
+            <button
+              onClick={handleAnalyzeIntelligence}
+              disabled={isAnalyzingCode || isLoadingFiles}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed text-white border border-indigo-500 transition-colors font-sans text-xs font-medium shadow-md shadow-indigo-950/40"
+              title="Parse AST, index symbols, and analyze dependencies"
+            >
+              {isAnalyzingCode ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Parsing AST...</span>
+                </>
+              ) : (
+                <>
+                  <BrainCircuit className="w-3.5 h-3.5" />
+                  <span>Code Intelligence</span>
                 </>
               )}
             </button>
@@ -474,6 +524,34 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+      )}
+
+      {/* Code Intelligence Error Notification */}
+      {intelligenceError && (
+        <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3 animate-in fade-in duration-150">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{intelligenceError}</span>
+          </div>
+          <button
+            onClick={() => setIntelligenceError(null)}
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-rose-900/40 transition-colors"
+            aria-label="Dismiss intelligence error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Code Intelligence View */}
+      {intelligenceData && (
+        <div className="pt-2">
+          <CodeIntelligenceView
+            data={intelligenceData}
+            onClose={() => setIntelligenceData(null)}
+            onSelectFile={(path) => handleExtractSingleFile(path)}
+          />
         </div>
       )}
 

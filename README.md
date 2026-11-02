@@ -9,7 +9,11 @@ DRISHTI is a developer platform designed to unpack GitHub codebases, inspect arc
 - **Frontend**: Next.js 16 (App Router, Turbopack, Tailwind CSS v4, Lucide Icons, TypeScript).
 - **Backend**: Python 3.10+, FastAPI, HTTPX, Pydantic v2, Uvicorn.
 - **External Integration**: Official GitHub REST API (v2022-11-28) with Git Trees API and Contents API.
-- **Intelligence & Safety**: Modular `FileFilterService` (source vs config vs binary/minified detection) and `CodeExtractionService` (safe UTF-8 content retrieval with size and rate-limit guardrails, zero execution).
+- **Intelligence & Safety**:
+  - `ASTParserService`: Tree-sitter AST parsing for Python, Java, JavaScript, TypeScript, C, C++, Go, and Rust (zero execution, non-crashing syntax error recovery).
+  - `SymbolIndexingService`: Extracts classes, functions, methods, interfaces, structs, enums, imports, and exports with 1-indexed source line spans and parent symbols.
+  - `DependencyAnalysisService`: Builds cross-file dependency graphs, resolves internal vs. external dependencies, and detects circular import cycles via cycle-safe DFS.
+  - `FileFilterService` & `CodeExtractionService`: Safe UTF-8 content retrieval with configurable size & count boundaries.
 
 ---
 
@@ -18,6 +22,7 @@ DRISHTI is a developer platform designed to unpack GitHub codebases, inspect arc
 - `GET /health` — Health status check and configuration audit.
 - `POST /api/repositories/inspect` — Validates repository URL and retrieves real-time metadata and recursive file topology.
 - `POST /api/repositories/files` — Safely extracts source-code contents for requested or auto-discovered source files.
+- `POST /api/repositories/analyze` — Parses AST, indexes symbols, and analyzes dependencies across repository files.
 
 ---
 

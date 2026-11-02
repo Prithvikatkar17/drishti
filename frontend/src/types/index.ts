@@ -124,3 +124,71 @@ export interface FilesResponse {
   rate_limit_remaining: number | null;
   files: ExtractedFileItem[];
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4: AST Parsing & Code Intelligence types
+// ---------------------------------------------------------------------------
+
+export type SymbolKind =
+  | 'class'
+  | 'function'
+  | 'method'
+  | 'interface'
+  | 'struct'
+  | 'enum'
+  | 'import'
+  | 'export'
+  | string;
+
+export interface SymbolItem {
+  name: string;
+  symbol_type: SymbolKind;
+  file_path: string;
+  start_line: number;
+  end_line: number;
+  parent_symbol?: string | null;
+}
+
+export interface FileSymbols {
+  file_path: string;
+  language: string;
+  has_syntax_errors: boolean;
+  syntax_error_count: number;
+  symbols: SymbolItem[];
+}
+
+export interface DependencyItem {
+  source_file: string;
+  imported_module: string;
+  resolved_target_file: string | null;
+  dependency_type: 'internal' | 'external' | 'unresolved' | string;
+}
+
+export interface DependencyGraph {
+  nodes: string[];
+  dependencies: DependencyItem[];
+  circular_dependencies: string[][];
+}
+
+export interface SymbolSummary {
+  total_classes: number;
+  total_functions: number;
+  total_methods: number;
+  total_interfaces: number;
+  total_structs: number;
+  total_enums: number;
+  total_imports: number;
+  total_exports: number;
+  total_symbols: number;
+}
+
+export interface AnalyzeRepoResponse {
+  owner: string;
+  repo: string;
+  ref: string;
+  summary: SymbolSummary;
+  file_symbols: FileSymbols[];
+  dependency_graph: DependencyGraph;
+  analyzed_files_count: number;
+  skipped_files_count: number;
+}

@@ -4,6 +4,8 @@ from fastapi import APIRouter, HTTPException, Query, status
 
 from app.config import settings
 from app.models.repository import (
+    AnalyzeRepoRequest,
+    AnalyzeRepoResponse,
     ErrorResponse,
     ExtractedFileResponse,
     FilesRequest,
@@ -11,10 +13,12 @@ from app.models.repository import (
     InspectRepoRequest,
     InspectRepoResponse,
 )
+from app.services.ast_parser_service import ASTParserService
 from app.services.code_extraction_service import (
     CodeExtractionService,
     ExtractionStatus,
 )
+from app.services.dependency_analysis_service import DependencyAnalysisService
 from app.services.file_filter_service import FileFilterService
 from app.services.github_service import (
     GitHubAPIError,
@@ -24,6 +28,7 @@ from app.services.github_service import (
     RepositoryAccessDeniedError,
     RepositoryNotFoundError,
 )
+from app.services.symbol_indexing_service import SymbolIndexingService
 
 router = APIRouter(prefix="/api/repositories", tags=["Repositories"])
 
@@ -208,5 +213,124 @@ async def extract_repository_files(payload: FilesRequest):
         total_skipped=total_skipped,
         rate_limit_remaining=None,  # Not propagated from batch extraction
         files=file_responses,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: AST Parsing & Code Intelligence Endpoint
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/analyze",
+    response_model=AnalyzeRepoResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid repository URL format"},
+        403: {"model": ErrorResponse, "description": "Repository is private or access forbidden"},
+        404: {"model": ErrorResponse, "description": "Repository not found on GitHub"},
+        429: {"model": ErrorResponse, "description": "GitHub API rate limit exceeded"},
+        502: {"model": ErrorResponse, "description": "GitHub upstream API or network error"},
+    },
+    summary="Parse AST, index symbols, and analyze dependencies across repository files",
+)
+async def analyze_repository(payload: AnalyzeRepoRequest):
+    """
+    Accepts a public GitHub repository URL, inspects structure, safely extracts
+    eligible source files, parses them via Tree-sitter AST, indexes all code symbols
+    (classes, functions, methods, interfaces, structs, enums, imports, exports),
+    and computes the cross-file dependency graph and circular dependencies.
+    """
+    github_service = GitHubService()
+    extraction_service = CodeExtractionService()
+    parser_service = ASTParserService()
+    symbol_service = SymbolIndexingService()
+    dependency_service = DependencyAnalysisService()
+    filter_service = FileFilterService()
+
+    # 1. Parse and validate URL
+    try:
+        owner, repo = GitHubService.parse_repo_url(payload.url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    # 2. Inspect repository metadata & structure
+    try:
+        metadata, structure, _ = await github_service.inspect_repository(payload.url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except RepositoryNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except RepositoryAccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except RateLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    except GitHubAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+
+    ref = payload.ref or metadata.default_branch or "HEAD"
+    all_repo_paths = [item.path for item in structure.items if item.type == "blob"]
+
+    # 3. Determine target file paths
+    if payload.file_paths:
+        target_paths = payload.file_paths
+    else:
+        candidate_paths = [
+            item.path
+            for item in structure.items
+            if item.type == "blob" and filter_service.is_source_file(item.path)
+        ]
+        target_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+
+    # 4. Safe source code extraction
+    try:
+        extracted_files = await extraction_service.extract_files(
+            owner=owner,
+            repo=repo,
+            file_paths=target_paths,
+            ref=ref,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Source extraction failed during analysis: {str(exc)}",
+        )
+
+    # 5. AST Parsing & Symbol Indexing
+    file_symbols_list = []
+    analyzed_count = 0
+    skipped_count = 0
+
+    for ef in extracted_files:
+        if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
+            # Determine language if missing
+            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
+            parse_res = parser_service.parse_source(
+                source_code=ef.content,
+                language=lang,
+                file_path=ef.path,
+            )
+            fs = symbol_service.extract_symbols(parse_res, ef.path)
+            file_symbols_list.append(fs)
+            analyzed_count += 1
+        else:
+            skipped_count += 1
+
+    # 6. Dependency Graph & Cycle Detection
+    dep_graph = dependency_service.analyze_dependencies(
+        file_symbols_list=file_symbols_list,
+        all_repo_file_paths=all_repo_paths,
+    )
+
+    # 7. Aggregate symbol summary
+    summary = symbol_service.summarize_symbols(file_symbols_list)
+
+    return AnalyzeRepoResponse(
+        owner=owner,
+        repo=repo,
+        ref=ref,
+        summary=summary,
+        file_symbols=file_symbols_list,
+        dependency_graph=dep_graph,
+        analyzed_files_count=analyzed_count,
+        skipped_files_count=skipped_count,
     )
 

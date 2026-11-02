@@ -9,6 +9,9 @@ from .github_service import (
 )
 from .file_filter_service import FileFilterService, FileClassification
 from .code_extraction_service import CodeExtractionService, ExtractedFile, ExtractionStatus
+from .ast_parser_service import ASTParserService, ASTParseResult
+from .symbol_indexing_service import SymbolIndexingService
+from .dependency_analysis_service import DependencyAnalysisService
 
 __all__ = [
     "GitHubService",
@@ -22,5 +25,9 @@ __all__ = [
     "CodeExtractionService",
     "ExtractedFile",
     "ExtractionStatus",
+    "ASTParserService",
+    "ASTParseResult",
+    "SymbolIndexingService",
+    "DependencyAnalysisService",
 ]
 

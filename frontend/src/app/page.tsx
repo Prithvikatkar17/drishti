@@ -301,7 +301,7 @@ export default function Home() {
               <span className="italic">See Beyond the Code.</span>
             </div>
             <p className="text-[11px] text-slate-500 font-mono">
-              Phase 3: Source Code Intelligence &amp; Safe Extraction
+              Phase 4: AST Parsing, Symbol Indexing &amp; Code Intelligence
             </p>
           </div>
         </footer>

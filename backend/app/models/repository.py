@@ -148,3 +148,119 @@ class FilesResponse(BaseModel):
         description="Ordered list of extraction results",
     )
 
+
+# ---------------------------------------------------------------------------
+# Phase 4: AST Parsing & Code Intelligence Models
+# ---------------------------------------------------------------------------
+
+class SymbolItem(BaseModel):
+    """Represents an extracted code symbol."""
+    name: str = Field(..., description="Symbol identifier name")
+    symbol_type: str = Field(
+        ...,
+        description="Symbol kind: class, function, method, interface, struct, enum, import, export",
+    )
+    file_path: str = Field(..., description="Relative path within the repository")
+    start_line: int = Field(..., description="Start line (1-indexed)")
+    end_line: int = Field(..., description="End line (1-indexed)")
+    parent_symbol: Optional[str] = Field(
+        None, description="Enclosing parent symbol (e.g. class name for a method)"
+    )
+
+
+class FileSymbols(BaseModel):
+    """Symbols and syntax status for an individual file."""
+    file_path: str
+    language: str
+    has_syntax_errors: bool = False
+    syntax_error_count: int = 0
+    symbols: List[SymbolItem] = Field(default_factory=list)
+
+
+class DependencyItem(BaseModel):
+    """Directed dependency link from source file to imported module/file."""
+    source_file: str = Field(..., description="Origin file issuing the import")
+    imported_module: str = Field(..., description="Module specifier / import path in source code")
+    resolved_target_file: Optional[str] = Field(
+        None, description="Resolved relative file path in the repository if internal, else None"
+    )
+    dependency_type: str = Field(
+        ..., description="Dependency classification: 'internal', 'external', or 'unresolved'"
+    )
+
+
+class DependencyGraph(BaseModel):
+    """Topology of import references across the repository."""
+    nodes: List[str] = Field(
+        default_factory=list, description="Unique list of source files in the dependency graph"
+    )
+    dependencies: List[DependencyItem] = Field(
+        default_factory=list, description="List of import relationships"
+    )
+    circular_dependencies: List[List[str]] = Field(
+        default_factory=list,
+        description="Detected circular import cycles, e.g. [['a.py', 'b.py', 'a.py']]",
+    )
+
+
+class SymbolSummary(BaseModel):
+    """Aggregate symbol metrics across the analyzed codebase."""
+    total_classes: int = 0
+    total_functions: int = 0
+    total_methods: int = 0
+    total_interfaces: int = 0
+    total_structs: int = 0
+    total_enums: int = 0
+    total_imports: int = 0
+    total_exports: int = 0
+    total_symbols: int = 0
+
+
+class AnalyzeRepoRequest(BaseModel):
+    """Request body for POST /api/repositories/analyze."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/fastapi/fastapi", "pallets/flask"],
+    )
+    ref: Optional[str] = Field(
+        None,
+        description="Git ref (branch, tag, or commit SHA). Defaults to default branch.",
+    )
+    file_paths: Optional[List[str]] = Field(
+        None,
+        description="Optional subset of file paths to parse. Defaults to all eligible source files.",
+    )
+
+    @field_validator("file_paths", mode="before")
+    @classmethod
+    def validate_paths(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return v
+        if len(v) > 50:
+            raise ValueError("file_paths may contain at most 50 entries per request.")
+        for path in v:
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError("Each file path must be a non-empty string.")
+            if ".." in path or path.startswith("/"):
+                raise ValueError(
+                    f"Invalid file path '{path}': absolute paths and '..' are not permitted."
+                )
+        return v
+
+
+class AnalyzeRepoResponse(BaseModel):
+    """Response body for POST /api/repositories/analyze."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    ref: str = Field(..., description="Git ref analyzed")
+    summary: SymbolSummary = Field(..., description="Aggregated symbol counts")
+    file_symbols: List[FileSymbols] = Field(
+        default_factory=list, description="Per-file extracted symbols"
+    )
+    dependency_graph: DependencyGraph = Field(
+        ..., description="Dependency graph and import analysis"
+    )
+    analyzed_files_count: int = Field(..., description="Number of files successfully parsed")
+    skipped_files_count: int = Field(..., description="Number of files skipped or failed extraction")
+
