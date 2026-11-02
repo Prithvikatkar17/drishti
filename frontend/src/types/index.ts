@@ -192,3 +192,41 @@ export interface AnalyzeRepoResponse {
   analyzed_files_count: number;
   skipped_files_count: number;
 }
+
+// ---------------------------------------------------------------------------
+// Phase 5A: Intelligent Code Chunking types
+// ---------------------------------------------------------------------------
+
+export interface CodeChunk {
+  chunk_id: string;
+  repo_owner: string;
+  repo_name: string;
+  repo_ref: string;
+  file_path: string;
+  language: string;
+  chunk_type: string;
+  symbol_name: string | null;
+  parent_symbol: string | null;
+  start_line: number;
+  end_line: number;
+  source_code: string;
+  content_hash: string;
+}
+
+export interface ChunkSummary {
+  total_chunks: number;
+  chunks_by_type: Record<string, number>;
+  total_lines: number;
+  avg_chunk_lines: number;
+}
+
+export interface ChunkRepoResponse {
+  owner: string;
+  repo: string;
+  ref: string;
+  total_files_analyzed: number;
+  total_chunks: number;
+  summary: ChunkSummary;
+  chunks: CodeChunk[];
+}
+

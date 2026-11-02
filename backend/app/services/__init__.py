@@ -12,6 +12,7 @@ from .code_extraction_service import CodeExtractionService, ExtractedFile, Extra
 from .ast_parser_service import ASTParserService, ASTParseResult
 from .symbol_indexing_service import SymbolIndexingService
 from .dependency_analysis_service import DependencyAnalysisService
+from .code_chunking_service import CodeChunkingService
 
 __all__ = [
     "GitHubService",
@@ -29,5 +30,6 @@ __all__ = [
     "ASTParseResult",
     "SymbolIndexingService",
     "DependencyAnalysisService",
+    "CodeChunkingService",
 ]
 

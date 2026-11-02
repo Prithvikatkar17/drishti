@@ -264,3 +264,82 @@ class AnalyzeRepoResponse(BaseModel):
     analyzed_files_count: int = Field(..., description="Number of files successfully parsed")
     skipped_files_count: int = Field(..., description="Number of files skipped or failed extraction")
 
+
+# ---------------------------------------------------------------------------
+# Phase 5A: Intelligent Code Chunking Models
+# ---------------------------------------------------------------------------
+
+class CodeChunk(BaseModel):
+    """Represents a self-contained, AST-aware code chunk ready for embedding."""
+    chunk_id: str = Field(..., description="Deterministic, unique chunk identifier")
+    repo_owner: str = Field(..., description="Repository owner")
+    repo_name: str = Field(..., description="Repository name")
+    repo_ref: str = Field(..., description="Git ref (branch, commit SHA, or tag)")
+    file_path: str = Field(..., description="Relative file path within repository")
+    language: str = Field(..., description="Programming language")
+    chunk_type: str = Field(
+        ...,
+        description="Chunk kind: function, method, class, struct, interface, enum, import, file_fallback",
+    )
+    symbol_name: Optional[str] = Field(None, description="Symbol name if chunk represents a symbol")
+    parent_symbol: Optional[str] = Field(
+        None, description="Enclosing class, struct, or parent symbol if applicable"
+    )
+    start_line: int = Field(..., description="Start line in file (1-indexed)")
+    end_line: int = Field(..., description="End line in file (1-indexed)")
+    source_code: str = Field(..., description="Source-code slice of this chunk")
+    content_hash: str = Field(..., description="SHA-256 hash of the chunk source-code text")
+
+
+class ChunkSummary(BaseModel):
+    """Aggregate statistics for generated code chunks."""
+    total_chunks: int = 0
+    chunks_by_type: Dict[str, int] = Field(default_factory=dict)
+    total_lines: int = 0
+    avg_chunk_lines: float = 0.0
+
+
+class ChunkRepoRequest(BaseModel):
+    """Request body for POST /api/repositories/chunk."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/fastapi/fastapi", "pallets/flask"],
+    )
+    ref: Optional[str] = Field(
+        None,
+        description="Git ref (branch, tag, or commit SHA). Defaults to default branch.",
+    )
+    file_paths: Optional[List[str]] = Field(
+        None,
+        description="Optional subset of file paths to chunk. Defaults to all eligible source files.",
+    )
+
+    @field_validator("file_paths", mode="before")
+    @classmethod
+    def validate_paths(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return v
+        if len(v) > 50:
+            raise ValueError("file_paths may contain at most 50 entries per request.")
+        for path in v:
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError("Each file path must be a non-empty string.")
+            if ".." in path or path.startswith("/"):
+                raise ValueError(
+                    f"Invalid file path '{path}': absolute paths and '..' are not permitted."
+                )
+        return v
+
+
+class ChunkRepoResponse(BaseModel):
+    """Response body for POST /api/repositories/chunk."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    ref: str = Field(..., description="Git ref analyzed")
+    total_files_analyzed: int = Field(..., description="Number of source files successfully processed")
+    total_chunks: int = Field(..., description="Total number of chunks produced")
+    summary: ChunkSummary = Field(..., description="Chunk summary metrics")
+    chunks: List[CodeChunk] = Field(default_factory=list, description="List of generated code chunks")
+
+

@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     MAX_PREVIEW_ITEMS: int = 1500
     MAX_FILES_PER_EXTRACTION: int = 50   # Phase 3: max files per /api/repositories/files call
     MAX_FILE_SIZE_BYTES: int = 524288    # Phase 3: 512 KB per file
+    MAX_CHUNK_LINES: int = 150           # Phase 5A: max lines per code chunk
+    MAX_CHUNKS_PER_FILE: int = 200       # Phase 5A: chunk cap per file
+    MAX_TOTAL_CHUNKS: int = 1000         # Phase 5A: chunk cap per request
 
 
 settings = Settings()

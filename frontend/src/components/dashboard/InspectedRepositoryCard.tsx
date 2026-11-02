@@ -15,10 +15,12 @@ import {
   Code2,
   Loader2,
   BrainCircuit,
+  Layers,
 } from 'lucide-react';
-import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse } from '@/types';
+import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse, ChunkRepoResponse } from '@/types';
 import { CodeViewer } from './CodeViewer';
 import { CodeIntelligenceView } from './CodeIntelligenceView';
+import { CodeChunkingView } from './CodeChunkingView';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -42,6 +44,11 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const [intelligenceData, setIntelligenceData] = useState<AnalyzeRepoResponse | null>(null);
   const [isAnalyzingCode, setIsAnalyzingCode] = useState(false);
   const [intelligenceError, setIntelligenceError] = useState<string | null>(null);
+
+  // AST code chunking state (Phase 5A)
+  const [chunkData, setChunkData] = useState<ChunkRepoResponse | null>(null);
+  const [isChunking, setIsChunking] = useState(false);
+  const [chunkError, setChunkError] = useState<string | null>(null);
 
   const API_BASE =
     typeof window !== 'undefined'
@@ -69,6 +76,30 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
       );
     } finally {
       setIsAnalyzingCode(false);
+    }
+  }, [API_BASE, metadata.html_url]);
+
+  const handleChunkRepository = useCallback(async () => {
+    setIsChunking(true);
+    setChunkError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/repositories/chunk`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: metadata.html_url }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setChunkError(json.detail ?? `Code chunking failed (HTTP ${res.status})`);
+      } else {
+        setChunkData(json as ChunkRepoResponse);
+      }
+    } catch {
+      setChunkError(
+        `Could not reach DRISHTI backend at ${API_BASE}. Ensure uvicorn is running.`
+      );
+    } finally {
+      setIsChunking(false);
     }
   }, [API_BASE, metadata.html_url]);
 
@@ -290,7 +321,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
           {/* Primary Action: Code Intelligence */}
           <button
             onClick={handleAnalyzeIntelligence}
-            disabled={isAnalyzingCode || isLoadingFiles}
+            disabled={isAnalyzingCode || isLoadingFiles || isChunking}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white font-medium text-xs transition-colors shadow-sm"
             title="Run Tree-sitter AST parsing, symbol indexing, and dependency analysis"
           >
@@ -306,8 +337,45 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
               </>
             )}
           </button>
+
+          {/* Action: Code Chunking (Phase 5A) */}
+          <button
+            onClick={handleChunkRepository}
+            disabled={isChunking || isAnalyzingCode || isLoadingFiles}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              chunkData
+                ? 'bg-indigo-950/80 text-indigo-300 border-indigo-700/60'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Generate AST-aware code chunks for embedding and semantic search"
+          >
+            {isChunking ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Chunking...</span>
+              </>
+            ) : (
+              <>
+                <Layers className="w-3.5 h-3.5 text-indigo-400" />
+                <span>AST Chunks</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
+
+      {/* Error Notices */}
+      {chunkError && (
+        <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{chunkError}</span>
+          </div>
+          <button onClick={() => setChunkError(null)} className="text-slate-400 hover:text-slate-200">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Error Notices */}
       {intelligenceError && (
@@ -349,6 +417,17 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
       {filesData && (
         <div className="pt-1">
           <CodeViewer filesData={filesData} onClose={() => setFilesData(null)} />
+        </div>
+      )}
+
+      {/* Code Chunking View (Phase 5A, when open) */}
+      {chunkData && (
+        <div className="pt-1">
+          <CodeChunkingView
+            data={chunkData}
+            onClose={() => setChunkData(null)}
+            onSelectFile={(path) => handleExtractSingleFile(path)}
+          />
         </div>
       )}
 
