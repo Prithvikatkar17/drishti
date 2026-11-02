@@ -19,6 +19,8 @@ Comprehensive unit tests for CodeChunkingService covering:
 - Content hash changes upon code modification
 - Invalid / malformed source code resilience
 """
+import hashlib
+import string
 import pytest
 from app.services.code_chunking_service import CodeChunkingService
 from app.services.ast_parser_service import ASTParserService
@@ -332,3 +334,142 @@ class TestCodeChunking:
         assert summary.chunks_by_type.get("function") == 2
         assert summary.total_lines >= 2
         assert summary.avg_chunk_lines >= 1.0
+
+    def test_content_hash_matches_exact_sha256_of_source_code(self, chunking_service):
+        """Verify content_hash is SHA-256 of exact source_code for all chunk types."""
+        code = (
+            "import math\n"
+            "import sys\n"
+            "\n"
+            "class MathEngine:\n"
+            "    \"\"\"Docstring\"\"\"\n"
+            "    val = 1\n"
+            "\n"
+            "    def compute(self, x: int) -> int:\n"
+            "        return x * 2\n"
+            "\n"
+            "def helper():\n"
+            "    return True\n"
+        )
+        chunks = chunking_service.chunk_file(
+            file_path="engine.py",
+            source_code=code,
+            language="Python",
+            repo_owner="test_owner",
+            repo_name="test_repo",
+        )
+        assert len(chunks) >= 4  # import, class, method, function
+
+        for c in chunks:
+            expected_hash = hashlib.sha256(c.source_code.encode("utf-8")).hexdigest()
+            assert c.content_hash == expected_hash, (
+                f"Mismatch in chunk '{c.symbol_name or c.chunk_type}': "
+                f"got {c.content_hash}, expected {expected_hash}"
+            )
+
+    def test_content_hash_is_64_char_hex_string(self, chunking_service):
+        """Verify every content_hash is strictly 64 hexadecimal characters."""
+        code = (
+            "export interface Profile { id: string; }\n"
+            "export function getProfile(): Profile { return { id: '1' }; }\n"
+        )
+        chunks = chunking_service.chunk_file("user.ts", code, "TypeScript")
+        assert len(chunks) >= 2
+
+        hex_chars = set(string.hexdigits.lower())
+        for c in chunks:
+            assert isinstance(c.content_hash, str)
+            assert len(c.content_hash) == 64, f"Hash length {len(c.content_hash)} != 64"
+            assert set(c.content_hash).issubset(hex_chars), f"Invalid hex in {c.content_hash}"
+
+    def test_content_hash_sensitive_to_minimal_code_changes(self, chunking_service):
+        """Verify changing single character, whitespace, or comment alters content_hash."""
+        base_code = "def process():\n    return 42\n"
+        # 1. Single character change (42 -> 43)
+        code_char = "def process():\n    return 43\n"
+        # 2. Whitespace change
+        code_ws = "def process():\n    return 42 \n"
+        # 3. Comment addition
+        code_comment = "def process():\n    # Note\n    return 42\n"
+
+        h_base = chunking_service.chunk_file("p.py", base_code, "Python")[0].content_hash
+        h_char = chunking_service.chunk_file("p.py", code_char, "Python")[0].content_hash
+        h_ws = chunking_service.chunk_file("p.py", code_ws, "Python")[0].content_hash
+        h_comment = chunking_service.chunk_file("p.py", code_comment, "Python")[0].content_hash
+
+        assert h_base != h_char
+        assert h_base != h_ws
+        assert h_base != h_comment
+        assert h_char != h_ws
+        assert h_char != h_comment
+
+    def test_content_hash_identical_for_identical_source_code(self, chunking_service):
+        """Verify identical source code always produces identical content hashes regardless of repo/file context."""
+        code = "def greet(name: str) -> str:\n    return f'Hello, {name}'\n"
+
+        chunks_repo_a = chunking_service.chunk_file(
+            file_path="a/greet.py",
+            source_code=code,
+            language="Python",
+            repo_owner="owner_a",
+            repo_name="repo_a",
+            repo_ref="v1.0.0",
+        )
+        chunks_repo_b = chunking_service.chunk_file(
+            file_path="different/path/greet.py",
+            source_code=code,
+            language="Python",
+            repo_owner="owner_b",
+            repo_name="repo_b",
+            repo_ref="main",
+        )
+
+        assert len(chunks_repo_a) == 1
+        assert len(chunks_repo_b) == 1
+        # Chunk IDs may differ because of repo/path context:
+        assert chunks_repo_a[0].chunk_id != chunks_repo_b[0].chunk_id
+        # BUT content hashes must be 100% IDENTICAL:
+        assert chunks_repo_a[0].content_hash == chunks_repo_b[0].content_hash
+        assert chunks_repo_a[0].content_hash == hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+    def test_content_hash_not_empty_placeholder_or_unrelated(self, chunking_service):
+        """Verify content hash is never empty hash, dummy placeholder, or derived from metadata."""
+        empty_str_sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        code = "package main\n\nfunc Run() int { return 1 }\n"
+
+        chunks = chunking_service.chunk_file(
+            file_path="main.go",
+            source_code=code,
+            language="Go",
+            repo_owner="google",
+            repo_name="sample",
+        )
+        assert len(chunks) >= 1
+
+        for c in chunks:
+            # 1. Not the hash of an empty string
+            assert c.content_hash != empty_str_sha256
+            # 2. Not a dummy placeholder string
+            assert c.content_hash not in ("0" * 64, "f" * 64, "none", "placeholder")
+            # 3. Not hash of the chunk_id or file_path
+            assert c.content_hash != hashlib.sha256(c.chunk_id.encode("utf-8")).hexdigest()
+            assert c.content_hash != hashlib.sha256(c.file_path.encode("utf-8")).hexdigest()
+            # 4. Must match exactly the hash of its source_code bytes
+            assert c.content_hash == hashlib.sha256(c.source_code.encode("utf-8")).hexdigest()
+
+    def test_content_hash_multibyte_utf8(self, chunking_service):
+        """Verify content_hash handles non-ASCII / multibyte UTF-8 characters properly."""
+        code = (
+            "# दृष्टि - See Beyond the Code 🚀\n"
+            "def namaste(name: str) -> str:\n"
+            "    \"\"\"नमस्ते दुनिया\"\"\"\n"
+            "    return f'नमस्ते, {name} 🙏'\n"
+        )
+        chunks = chunking_service.chunk_file("hindi.py", code, "Python")
+        assert len(chunks) >= 1
+
+        c = chunks[0]
+        expected_hash = hashlib.sha256(c.source_code.encode("utf-8")).hexdigest()
+        assert c.content_hash == expected_hash
+        assert len(c.content_hash) == 64
+
