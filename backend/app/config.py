@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     EMBEDDING_CACHE_ENABLED: bool = True
     EMBEDDING_CACHE_DIR: str = ".cache/embeddings"
 
+    # Phase 5C: Local FAISS Vector Storage settings
+    VECTOR_STORE_DIR: str = ".cache/vector_store"
+    VECTOR_STORE_DIMENSION: int = 768
+    VECTOR_STORE_MODEL_NAME: str = "jinaai/jina-embeddings-v2-base-code"
+
 
 settings = Settings()
 

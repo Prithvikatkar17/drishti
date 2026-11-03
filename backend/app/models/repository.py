@@ -422,4 +422,106 @@ class EmbedRepoResponse(BaseModel):
     )
 
 
+# ---------------------------------------------------------------------------
+# Phase 5C: Vector Storage Models
+# ---------------------------------------------------------------------------
+
+class StoreVectorsRequest(BaseModel):
+    """Request body for POST /api/repositories/store-vectors."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/fastapi/fastapi", "pallets/flask"],
+    )
+    ref: Optional[str] = Field(
+        None,
+        description="Git ref (branch, tag, or commit SHA). Defaults to default branch.",
+    )
+    file_paths: Optional[List[str]] = Field(
+        None,
+        description="Optional subset of file paths to store. Defaults to all eligible source files.",
+    )
+
+    @field_validator("file_paths", mode="before")
+    @classmethod
+    def validate_paths(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return v
+        if len(v) > 50:
+            raise ValueError("file_paths may contain at most 50 entries per request.")
+        for path in v:
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError("Each file path must be a non-empty string.")
+            if ".." in path or path.startswith("/"):
+                raise ValueError(
+                    f"Invalid file path '{path}': absolute paths and '..' are not permitted."
+                )
+        return v
+
+
+class StoreVectorsStats(BaseModel):
+    """Detailed operational metrics for vector insertion and updates."""
+    total_chunks: int = Field(0, description="Total chunks submitted for storage")
+    new_vectors_inserted: int = Field(0, description="New vectors added to the index")
+    existing_vectors_updated: int = Field(0, description="Vectors updated due to changed content_hash")
+    unchanged_vectors_skipped: int = Field(0, description="Vectors skipped because content_hash was unchanged")
+    failed_vectors: int = Field(0, description="Vectors that failed validation or insertion")
+    total_vectors_stored: int = Field(0, description="Total vectors currently stored for this repository")
+    repository_identifier: str = Field(..., description="Unique repository identifier owner/repo")
+    model_name: str = Field(..., description="Embedding model name associated with vectors")
+    embedding_dimensions: int = Field(..., description="Dimension of vectors")
+    processing_time_ms: float = Field(0.0, description="Total execution time in milliseconds")
+
+
+class StoreVectorsResponse(BaseModel):
+    """Response body for POST /api/repositories/store-vectors."""
+    success: bool = Field(True, description="Whether the operation succeeded")
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    ref: str = Field(..., description="Git ref analyzed")
+    stats: StoreVectorsStats = Field(..., description="Vector storage statistics")
+    message: str = Field(..., description="Summary message")
+
+
+class RepositoryVectorInfo(BaseModel):
+    """Metadata summary for vectors stored for a single repository."""
+    repository_identifier: str = Field(..., description="owner/repo identifier")
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    ref: Optional[str] = Field(None, description="Repository ref/branch")
+    total_vectors: int = Field(..., description="Number of vectors in this repository's index")
+    model_name: str = Field(..., description="Embedding model name")
+    dimensions: int = Field(..., description="Vector dimensions")
+    last_updated: Optional[str] = Field(None, description="ISO timestamp of last update")
+
+
+class VectorStatsResponse(BaseModel):
+    """Response body for GET /api/repositories/vector-stats."""
+    total_vectors: int = Field(..., description="Total vectors across all repositories")
+    repository_count: int = Field(..., description="Number of repositories with stored vectors")
+    repositories: List[RepositoryVectorInfo] = Field(
+        default_factory=list, description="Per-repository breakdown"
+    )
+    model_name: str = Field(..., description="Default embedding model")
+    embedding_dimensions: int = Field(..., description="Vector dimensions")
+    index_type: str = Field("IndexIDMap2(IndexFlatIP)", description="FAISS index type")
+    storage_dir: str = Field(..., description="Local directory path storing vector indexes")
+
+
+class DeleteVectorsRequest(BaseModel):
+    """Request body for DELETE /api/repositories/vectors."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+
+
+class DeleteVectorsResponse(BaseModel):
+    """Response body for DELETE /api/repositories/vectors."""
+    success: bool = Field(True, description="Whether deletion was successful")
+    repository_identifier: str = Field(..., description="Deleted repository owner/repo")
+    deleted_vectors: int = Field(..., description="Number of vectors removed")
+    remaining_total_vectors: int = Field(..., description="Remaining total vectors in store")
+    message: str = Field(..., description="Confirmation message")
+
+
+
 

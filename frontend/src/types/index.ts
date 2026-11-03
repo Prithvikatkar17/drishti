@@ -269,4 +269,60 @@ export interface EmbedRepoResponse {
   embeddings: ChunkEmbedding[];
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5C: Local FAISS Vector Storage types
+// ---------------------------------------------------------------------------
+
+export interface StoreVectorsStats {
+  total_chunks: number;
+  new_vectors_inserted: number;
+  existing_vectors_updated: number;
+  unchanged_vectors_skipped: number;
+  failed_vectors: number;
+  total_vectors_stored: number;
+  repository_identifier: string;
+  model_name: string;
+  embedding_dimensions: number;
+  processing_time_ms: number;
+}
+
+export interface StoreVectorsResponse {
+  success: boolean;
+  owner: string;
+  repo: string;
+  ref: string;
+  stats: StoreVectorsStats;
+  message: string;
+}
+
+export interface RepositoryVectorInfo {
+  repository_identifier: string;
+  owner: string;
+  repo: string;
+  ref?: string | null;
+  total_vectors: number;
+  model_name: string;
+  dimensions: number;
+  last_updated?: string | null;
+}
+
+export interface VectorStatsResponse {
+  total_vectors: number;
+  repository_count: number;
+  repositories: RepositoryVectorInfo[];
+  model_name: string;
+  embedding_dimensions: number;
+  index_type: string;
+  storage_dir: string;
+}
+
+export interface DeleteVectorsResponse {
+  success: boolean;
+  repository_identifier: string;
+  deleted_vectors: number;
+  remaining_total_vectors: number;
+  message: string;
+}
+
+
 

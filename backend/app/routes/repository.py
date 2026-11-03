@@ -9,6 +9,8 @@ from app.models.repository import (
     ChunkRepoRequest,
     ChunkRepoResponse,
     CodeChunk,
+    DeleteVectorsRequest,
+    DeleteVectorsResponse,
     EmbedRepoRequest,
     EmbedRepoResponse,
     ErrorResponse,
@@ -17,10 +19,14 @@ from app.models.repository import (
     FilesResponse,
     InspectRepoRequest,
     InspectRepoResponse,
+    StoreVectorsRequest,
+    StoreVectorsResponse,
+    VectorStatsResponse,
 )
 from app.services.ast_parser_service import ASTParserService
 from app.services.code_chunking_service import CodeChunkingService
 from app.services.embedding_service import EmbeddingService, ModelLoadingError
+from app.services.vector_store_service import VectorStoreService, VectorValidationError
 from app.services.code_extraction_service import (
     CodeExtractionService,
     ExtractionStatus,
@@ -590,6 +596,230 @@ async def embed_repository(payload: EmbedRepoRequest):
         stats=stats,
         embeddings=embeddings,
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5C: Local FAISS Vector Storage Endpoints
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/store-vectors",
+    response_model=StoreVectorsResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid URL or vector validation failed"},
+        404: {"model": ErrorResponse, "description": "Repository not found"},
+        500: {"model": ErrorResponse, "description": "Vector indexing or embedding failure"},
+        502: {"model": ErrorResponse, "description": "Upstream GitHub extraction error"},
+    },
+    summary="Generate and store code embeddings in local FAISS vector store and SQLite metadata",
+)
+async def store_repository_vectors(payload: StoreVectorsRequest):
+    """
+    End-to-end vector storage pipeline for DRISHTI:
+    1. Inspects and extracts repository source files.
+    2. Generates AST-aware code chunks (Phase 5A).
+    3. Produces 768-D normalized embeddings using Jina Code model (Phase 5B).
+    4. Indexes vectors into isolated local FAISS index with inner product similarity.
+    5. Records comprehensive chunk metadata in SQLite.
+    6. Returns insertion, update, and skipping statistics without leaking raw vector arrays.
+    """
+    github_service = GitHubService()
+    extraction_service = CodeExtractionService()
+    parser_service = ASTParserService()
+    symbol_service = SymbolIndexingService()
+    chunking_service = CodeChunkingService()
+    embedding_service = EmbeddingService()
+    vector_store_service = VectorStoreService()
+    filter_service = FileFilterService()
+
+    # 1. Parse repository URL
+    try:
+        owner, repo = GitHubService.parse_repo_url(payload.url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    # 2. Inspect metadata & structure
+    try:
+        metadata, structure, _ = await github_service.inspect_repository(payload.url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except RepositoryNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except RepositoryAccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except RateLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    except GitHubAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+
+    ref = payload.ref or metadata.default_branch or "HEAD"
+
+    # 3. Determine target file paths
+    if payload.file_paths:
+        target_paths = payload.file_paths
+    else:
+        candidate_paths = [
+            item.path
+            for item in structure.items
+            if item.type == "blob" and filter_service.is_source_file(item.path)
+        ]
+        target_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+
+    # 4. Extract source files
+    try:
+        extracted_files = await extraction_service.extract_files(
+            owner=owner,
+            repo=repo,
+            file_paths=target_paths,
+            ref=ref,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Source extraction failed during vector storage: {str(exc)}",
+        )
+
+    # 5. AST-Aware Code Chunking
+    all_chunks: List[CodeChunk] = []
+
+    for ef in extracted_files:
+        if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
+            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
+            parse_res = parser_service.parse_source(
+                source_code=ef.content,
+                language=lang,
+                file_path=ef.path,
+            )
+            fs = symbol_service.extract_symbols(parse_res, ef.path)
+            file_chunks = chunking_service.chunk_file(
+                file_path=ef.path,
+                source_code=ef.content,
+                language=lang,
+                parse_result=parse_res,
+                file_symbols=fs,
+                repo_owner=owner,
+                repo_name=repo,
+                repo_ref=ref,
+            )
+            all_chunks.extend(file_chunks)
+
+            if len(all_chunks) >= settings.MAX_TOTAL_CHUNKS:
+                all_chunks = all_chunks[: settings.MAX_TOTAL_CHUNKS]
+                break
+
+    # 6. Generate embeddings
+    try:
+        embeddings, emb_stats = await embedding_service.embed_chunks(all_chunks)
+    except ModelLoadingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Embedding model failure: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Embedding generation error: {str(exc)}",
+        )
+
+    # 7. Store in FAISS and SQLite
+    try:
+        store_stats = await vector_store_service.store_vectors(
+            repo_owner=owner,
+            repo_name=repo,
+            repo_ref=ref,
+            embeddings=embeddings,
+            chunks=all_chunks,
+        )
+    except VectorValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Vector validation error: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to store vectors in FAISS/SQLite: {str(exc)}",
+        )
+
+    return StoreVectorsResponse(
+        success=True,
+        owner=owner,
+        repo=repo,
+        ref=ref,
+        stats=store_stats,
+        message=f"Successfully stored vectors for {owner}/{repo}: {store_stats.new_vectors_inserted} inserted, {store_stats.existing_vectors_updated} updated, {store_stats.unchanged_vectors_skipped} unchanged.",
+    )
+
+
+@router.get(
+    "/vector-stats",
+    response_model=VectorStatsResponse,
+    summary="Get vector storage and index statistics across repositories",
+)
+async def get_vector_stats(
+    owner: Optional[str] = Query(None, description="Optional filter by repository owner"),
+    repo: Optional[str] = Query(None, description="Optional filter by repository name"),
+):
+    """
+    Returns global or repository-specific vector store statistics, including
+    total indexed vectors, repository counts, index type, dimensions, and storage paths.
+    """
+    vector_store_service = VectorStoreService()
+    try:
+        stats = vector_store_service.get_stats(repo_owner=owner, repo_name=repo)
+        return stats
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error retrieving vector statistics: {str(exc)}",
+        )
+
+
+@router.delete(
+    "/vectors",
+    response_model=DeleteVectorsResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Missing owner or repo"},
+        500: {"model": ErrorResponse, "description": "Deletion error"},
+    },
+    summary="Delete stored vectors and metadata for a specific repository",
+)
+async def delete_repository_vectors(payload: DeleteVectorsRequest):
+    """
+    Deletes all stored vector index files and SQLite metadata for a specified repository.
+    Enforces repository isolation — other repositories' vectors are strictly preserved.
+    """
+    if not payload.owner or not payload.owner.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Repository owner is required.",
+        )
+    if not payload.repo or not payload.repo.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Repository name is required.",
+        )
+
+    vector_store_service = VectorStoreService()
+    try:
+        deleted_count = vector_store_service.delete_repository_vectors(
+            repo_owner=payload.owner.strip(),
+            repo_name=payload.repo.strip(),
+        )
+        remaining_stats = vector_store_service.get_stats()
+        return DeleteVectorsResponse(
+            success=True,
+            repository_identifier=f"{payload.owner.strip()}/{payload.repo.strip()}",
+            deleted_vectors=deleted_count,
+            remaining_total_vectors=remaining_stats.total_vectors,
+            message=f"Deleted {deleted_count} vectors for {payload.owner.strip()}/{payload.repo.strip()}.",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error deleting repository vectors: {str(exc)}",
+        )
+
 
 
 

@@ -17,12 +17,14 @@ import {
   BrainCircuit,
   Layers,
   Sparkles,
+  Database,
 } from 'lucide-react';
 import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse, ChunkRepoResponse, EmbedRepoResponse } from '@/types';
 import { CodeViewer } from './CodeViewer';
 import { CodeIntelligenceView } from './CodeIntelligenceView';
 import { CodeChunkingView } from './CodeChunkingView';
 import { CodeEmbeddingView } from './CodeEmbeddingView';
+import { VectorStoreView } from './VectorStoreView';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -56,6 +58,9 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const [embedData, setEmbedData] = useState<EmbedRepoResponse | null>(null);
   const [isEmbedding, setIsEmbedding] = useState(false);
   const [embedError, setEmbedError] = useState<string | null>(null);
+
+  // FAISS vector store state (Phase 5C)
+  const [showVectorStore, setShowVectorStore] = useState(false);
 
   const API_BASE =
     typeof window !== 'undefined'
@@ -416,6 +421,20 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
               </>
             )}
           </button>
+
+          {/* Action: Local Vector Store (Phase 5C) */}
+          <button
+            onClick={() => setShowVectorStore((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              showVectorStore
+                ? 'bg-cyan-950/80 text-cyan-300 border-cyan-700/60'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Inspect and manage local FAISS vector storage"
+          >
+            <Database className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Vector Store</span>
+          </button>
         </div>
       </div>
 
@@ -506,6 +525,18 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             data={embedData}
             onClose={() => setEmbedData(null)}
             onSelectFile={(path) => handleExtractSingleFile(path)}
+          />
+        </div>
+      )}
+
+      {/* FAISS Vector Store View (Phase 5C, when open) */}
+      {showVectorStore && (
+        <div className="pt-1">
+          <VectorStoreView
+            owner={metadata.owner}
+            repo={metadata.name}
+            repoUrl={metadata.html_url}
+            onClose={() => setShowVectorStore(false)}
           />
         </div>
       )}

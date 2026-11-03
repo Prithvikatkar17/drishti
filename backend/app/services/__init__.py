@@ -15,6 +15,7 @@ from .dependency_analysis_service import DependencyAnalysisService
 from .code_chunking_service import CodeChunkingService
 from .embedding_cache_service import EmbeddingCacheService
 from .embedding_service import EmbeddingService, ModelLoadingError
+from .vector_store_service import VectorStoreService, VectorValidationError
 
 __all__ = [
     "GitHubService",
@@ -36,5 +37,8 @@ __all__ = [
     "EmbeddingCacheService",
     "EmbeddingService",
     "ModelLoadingError",
+    "VectorStoreService",
+    "VectorValidationError",
 ]
+
 

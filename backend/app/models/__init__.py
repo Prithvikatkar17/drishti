@@ -24,6 +24,13 @@ from .repository import (
     EmbeddingStats,
     EmbedRepoRequest,
     EmbedRepoResponse,
+    StoreVectorsRequest,
+    StoreVectorsStats,
+    StoreVectorsResponse,
+    RepositoryVectorInfo,
+    VectorStatsResponse,
+    DeleteVectorsRequest,
+    DeleteVectorsResponse,
 )
 
 __all__ = [
@@ -51,5 +58,13 @@ __all__ = [
     "EmbeddingStats",
     "EmbedRepoRequest",
     "EmbedRepoResponse",
+    "StoreVectorsRequest",
+    "StoreVectorsStats",
+    "StoreVectorsResponse",
+    "RepositoryVectorInfo",
+    "VectorStatsResponse",
+    "DeleteVectorsRequest",
+    "DeleteVectorsResponse",
 ]
+
 
