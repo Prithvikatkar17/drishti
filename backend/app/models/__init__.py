@@ -20,6 +20,10 @@ from .repository import (
     ChunkSummary,
     ChunkRepoRequest,
     ChunkRepoResponse,
+    ChunkEmbedding,
+    EmbeddingStats,
+    EmbedRepoRequest,
+    EmbedRepoResponse,
 )
 
 __all__ = [
@@ -43,5 +47,9 @@ __all__ = [
     "ChunkSummary",
     "ChunkRepoRequest",
     "ChunkRepoResponse",
+    "ChunkEmbedding",
+    "EmbeddingStats",
+    "EmbedRepoRequest",
+    "EmbedRepoResponse",
 ]
 

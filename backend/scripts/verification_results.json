@@ -1,0 +1,25 @@
+{
+  "fastapi_health": "ok",
+  "startup_lazy_loading_verified": true,
+  "model_name": "jinaai/jina-embeddings-v2-base-code",
+  "huggingface_repo": "https://huggingface.co/jinaai/jina-embeddings-v2-base-code",
+  "model_loading_time_seconds": 10.979,
+  "tested_repo": "pallets/click @ main",
+  "tested_files": [
+    "src/click/exceptions.py"
+  ],
+  "files_count": 1,
+  "chunks_count": 38,
+  "embeddings_count": 38,
+  "dimensions": 768,
+  "finite_values_verified": true,
+  "l2_norm_avg": 0.9999999874516537,
+  "content_hash_verified": true,
+  "no_empty_chunks_verified": true,
+  "first_request_inference_ms": 36665.23,
+  "cached_retrieval_ms": 1.07,
+  "speedup_factor": 34266.6,
+  "cache_persistence_verified": true,
+  "source_modification_miss_verified": true,
+  "process_rss_mb": 1161.31
+}

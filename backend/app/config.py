@@ -45,6 +45,14 @@ class Settings(BaseSettings):
     MAX_CHUNKS_PER_FILE: int = 200       # Phase 5A: chunk cap per file
     MAX_TOTAL_CHUNKS: int = 1000         # Phase 5A: chunk cap per request
 
+    # Phase 5B: Local Embedding Generation settings
+    EMBEDDING_MODEL_NAME: str = "jinaai/jina-embeddings-v2-base-code"
+    EMBEDDING_DIMENSION: int = 768
+    EMBEDDING_DEVICE: str = "cpu"
+    EMBEDDING_BATCH_SIZE: int = 16
+    EMBEDDING_CACHE_ENABLED: bool = True
+    EMBEDDING_CACHE_DIR: str = ".cache/embeddings"
+
 
 settings = Settings()
 

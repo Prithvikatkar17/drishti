@@ -13,6 +13,8 @@ from .ast_parser_service import ASTParserService, ASTParseResult
 from .symbol_indexing_service import SymbolIndexingService
 from .dependency_analysis_service import DependencyAnalysisService
 from .code_chunking_service import CodeChunkingService
+from .embedding_cache_service import EmbeddingCacheService
+from .embedding_service import EmbeddingService, ModelLoadingError
 
 __all__ = [
     "GitHubService",
@@ -31,5 +33,8 @@ __all__ = [
     "SymbolIndexingService",
     "DependencyAnalysisService",
     "CodeChunkingService",
+    "EmbeddingCacheService",
+    "EmbeddingService",
+    "ModelLoadingError",
 ]
 

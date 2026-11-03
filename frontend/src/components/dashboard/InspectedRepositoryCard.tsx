@@ -16,11 +16,13 @@ import {
   Loader2,
   BrainCircuit,
   Layers,
+  Sparkles,
 } from 'lucide-react';
-import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse, ChunkRepoResponse } from '@/types';
+import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse, ChunkRepoResponse, EmbedRepoResponse } from '@/types';
 import { CodeViewer } from './CodeViewer';
 import { CodeIntelligenceView } from './CodeIntelligenceView';
 import { CodeChunkingView } from './CodeChunkingView';
+import { CodeEmbeddingView } from './CodeEmbeddingView';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -49,6 +51,11 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   const [chunkData, setChunkData] = useState<ChunkRepoResponse | null>(null);
   const [isChunking, setIsChunking] = useState(false);
   const [chunkError, setChunkError] = useState<string | null>(null);
+
+  // Local code embedding state (Phase 5B)
+  const [embedData, setEmbedData] = useState<EmbedRepoResponse | null>(null);
+  const [isEmbedding, setIsEmbedding] = useState(false);
+  const [embedError, setEmbedError] = useState<string | null>(null);
 
   const API_BASE =
     typeof window !== 'undefined'
@@ -100,6 +107,30 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
       );
     } finally {
       setIsChunking(false);
+    }
+  }, [API_BASE, metadata.html_url]);
+
+  const handleEmbedRepository = useCallback(async () => {
+    setIsEmbedding(true);
+    setEmbedError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/repositories/embed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: metadata.html_url }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setEmbedError(json.detail ?? `Embedding generation failed (HTTP ${res.status})`);
+      } else {
+        setEmbedData(json as EmbedRepoResponse);
+      }
+    } catch {
+      setEmbedError(
+        `Could not reach DRISHTI backend at ${API_BASE}. Ensure uvicorn is running.`
+      );
+    } finally {
+      setIsEmbedding(false);
     }
   }, [API_BASE, metadata.html_url]);
 
@@ -341,7 +372,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
           {/* Action: Code Chunking (Phase 5A) */}
           <button
             onClick={handleChunkRepository}
-            disabled={isChunking || isAnalyzingCode || isLoadingFiles}
+            disabled={isChunking || isEmbedding || isAnalyzingCode || isLoadingFiles}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
               chunkData
                 ? 'bg-indigo-950/80 text-indigo-300 border-indigo-700/60'
@@ -361,8 +392,45 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
               </>
             )}
           </button>
+
+          {/* Action: Local Code Embeddings (Phase 5B) */}
+          <button
+            onClick={handleEmbedRepository}
+            disabled={isEmbedding || isChunking || isAnalyzingCode || isLoadingFiles}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              embedData
+                ? 'bg-emerald-950/80 text-emerald-300 border-emerald-700/60'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Generate 768-D local embeddings using Jina Code v2"
+          >
+            {isEmbedding ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Embedding...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                <span>Embeddings</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
+
+      {/* Error Notices */}
+      {embedError && (
+        <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{embedError}</span>
+          </div>
+          <button onClick={() => setEmbedError(null)} className="text-slate-400 hover:text-slate-200">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Error Notices */}
       {chunkError && (
@@ -426,6 +494,17 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
           <CodeChunkingView
             data={chunkData}
             onClose={() => setChunkData(null)}
+            onSelectFile={(path) => handleExtractSingleFile(path)}
+          />
+        </div>
+      )}
+
+      {/* Code Embedding View (Phase 5B, when open) */}
+      {embedData && (
+        <div className="pt-1">
+          <CodeEmbeddingView
+            data={embedData}
+            onClose={() => setEmbedData(null)}
             onSelectFile={(path) => handleExtractSingleFile(path)}
           />
         </div>

@@ -230,3 +230,43 @@ export interface ChunkRepoResponse {
   chunks: CodeChunk[];
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5B: Local Embedding Generation types
+// ---------------------------------------------------------------------------
+
+export interface ChunkEmbedding {
+  chunk_id: string;
+  content_hash: string;
+  model_name: string;
+  dimensions: number;
+  embedding: number[];
+  normalized: boolean;
+  file_path: string;
+  language: string;
+  chunk_type: string;
+  symbol_name: string | null;
+  parent_symbol: string | null;
+  start_line: number;
+  end_line: number;
+}
+
+export interface EmbeddingStats {
+  total_chunks: number;
+  successful_embeddings: number;
+  failed_chunks: number;
+  cache_hits: number;
+  cache_misses: number;
+  model_name: string;
+  embedding_dimensions: number;
+  processing_time_ms: number;
+}
+
+export interface EmbedRepoResponse {
+  owner: string;
+  repo: string;
+  ref: string;
+  stats: EmbeddingStats;
+  embeddings: ChunkEmbedding[];
+}
+
+

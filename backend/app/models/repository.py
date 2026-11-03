@@ -343,3 +343,83 @@ class ChunkRepoResponse(BaseModel):
     chunks: List[CodeChunk] = Field(default_factory=list, description="List of generated code chunks")
 
 
+# ---------------------------------------------------------------------------
+# Phase 5B: Local Embedding Generation Models
+# ---------------------------------------------------------------------------
+
+class ChunkEmbedding(BaseModel):
+    """Represents a vector embedding generated for a code chunk."""
+    chunk_id: str = Field(..., description="Identifier of the origin code chunk")
+    content_hash: str = Field(..., description="SHA-256 hash of the chunk source code")
+    model_name: str = Field(..., description="Name of the embedding model used")
+    dimensions: int = Field(..., description="Number of vector dimensions (e.g. 768)")
+    embedding: List[float] = Field(..., description="Normalized embedding vector")
+    normalized: bool = Field(True, description="Whether the vector is unit L2-normalized")
+
+    # Preserved original chunk metadata (without duplicating large source_code in vector response)
+    file_path: str = Field(..., description="Relative file path within repository")
+    language: str = Field(..., description="Programming language")
+    chunk_type: str = Field(..., description="Kind: function, method, class, struct, etc.")
+    symbol_name: Optional[str] = Field(None, description="Symbol name if applicable")
+    parent_symbol: Optional[str] = Field(None, description="Parent symbol if applicable")
+    start_line: int = Field(..., description="Start line (1-indexed)")
+    end_line: int = Field(..., description="End line (1-indexed)")
+
+
+class EmbeddingStats(BaseModel):
+    """Execution metrics and cache performance for embedding generation."""
+    total_chunks: int = Field(0, description="Total number of candidate chunks evaluated")
+    successful_embeddings: int = Field(0, description="Number of successfully embedded chunks")
+    failed_chunks: int = Field(0, description="Number of chunks that encountered errors")
+    cache_hits: int = Field(0, description="Count of chunks retrieved from cache")
+    cache_misses: int = Field(0, description="Count of chunks requiring model inference")
+    model_name: str = Field(..., description="Embedding model identifier")
+    embedding_dimensions: int = Field(768, description="Target embedding dimensionality")
+    processing_time_ms: float = Field(0.0, description="Total processing time in milliseconds")
+
+
+class EmbedRepoRequest(BaseModel):
+    """Request body for POST /api/repositories/embed."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/fastapi/fastapi", "pallets/flask"],
+    )
+    ref: Optional[str] = Field(
+        None,
+        description="Git ref (branch, tag, or commit SHA). Defaults to default branch.",
+    )
+    file_paths: Optional[List[str]] = Field(
+        None,
+        description="Optional subset of file paths to embed. Defaults to all eligible source files.",
+    )
+
+    @field_validator("file_paths", mode="before")
+    @classmethod
+    def validate_paths(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        if v is None:
+            return v
+        if len(v) > 50:
+            raise ValueError("file_paths may contain at most 50 entries per request.")
+        for path in v:
+            if not isinstance(path, str) or not path.strip():
+                raise ValueError("Each file path must be a non-empty string.")
+            if ".." in path or path.startswith("/"):
+                raise ValueError(
+                    f"Invalid file path '{path}': absolute paths and '..' are not permitted."
+                )
+        return v
+
+
+class EmbedRepoResponse(BaseModel):
+    """Response body for POST /api/repositories/embed."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    ref: str = Field(..., description="Git ref analyzed")
+    stats: EmbeddingStats = Field(..., description="Processing statistics and cache performance")
+    embeddings: List[ChunkEmbedding] = Field(
+        default_factory=list, description="Generated normalized chunk embeddings"
+    )
+
+
+
