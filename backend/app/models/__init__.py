@@ -31,6 +31,9 @@ from .repository import (
     VectorStatsResponse,
     DeleteVectorsRequest,
     DeleteVectorsResponse,
+    SearchRepoRequest,
+    SearchResultItem,
+    SearchRepoResponse,
 )
 
 __all__ = [
@@ -65,6 +68,10 @@ __all__ = [
     "VectorStatsResponse",
     "DeleteVectorsRequest",
     "DeleteVectorsResponse",
+    "SearchRepoRequest",
+    "SearchResultItem",
+    "SearchRepoResponse",
 ]
+
 
 

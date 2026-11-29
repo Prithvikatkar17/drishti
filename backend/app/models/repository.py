@@ -523,5 +523,69 @@ class DeleteVectorsResponse(BaseModel):
     message: str = Field(..., description="Confirmation message")
 
 
+# ---------------------------------------------------------------------------
+# Phase 5D: Semantic Code Search Models
+# ---------------------------------------------------------------------------
+
+class SearchRepoRequest(BaseModel):
+    """Request body for POST /api/repositories/search."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/pallets/click", "pallets/flask"],
+    )
+    query: str = Field(
+        ...,
+        min_length=1,
+        description="Natural language or code query text",
+        examples=["where is exception handling implemented?", "def calculate_total"],
+    )
+    top_k: int = Field(
+        10,
+        ge=1,
+        le=50,
+        description="Maximum number of search results to return",
+    )
+    min_similarity: float = Field(
+        0.0,
+        ge=-1.0,
+        le=1.0,
+        description="Minimum cosine similarity threshold [-1.0, 1.0]",
+    )
+    file_path_filter: Optional[str] = Field(
+        None,
+        description="Case-insensitive substring filter for file path",
+    )
+    language_filter: Optional[str] = Field(
+        None,
+        description="Case-insensitive exact filter for programming language",
+    )
+
+
+class SearchResultItem(BaseModel):
+    """A single matched code chunk result from vector similarity search."""
+    chunk_id: str = Field(..., description="Unique chunk identifier")
+    file_path: str = Field(..., description="Repository-relative file path")
+    language: str = Field(..., description="Programming language of chunk")
+    chunk_type: str = Field(..., description="Type of chunk (function, class, method, import, etc.)")
+    symbol_name: Optional[str] = Field(None, description="Name of the symbol")
+    parent: Optional[str] = Field(None, description="Parent symbol or class name")
+    start_line: int = Field(..., description="1-indexed starting line")
+    end_line: int = Field(..., description="1-indexed ending line")
+    similarity_score: float = Field(..., description="Cosine similarity score [-1.0, 1.0]")
+    content_hash: str = Field(..., description="SHA-256 fingerprint of chunk source code")
+
+
+class SearchRepoResponse(BaseModel):
+    """Response body for POST /api/repositories/search."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    query: str = Field(..., description="Query string searched")
+    total_results: int = Field(..., description="Number of results matching criteria")
+    processing_time_ms: float = Field(..., description="Query embedding and search time in milliseconds")
+    results: List[SearchResultItem] = Field(default_factory=list, description="Ranked search results")
+
+
+
 
 

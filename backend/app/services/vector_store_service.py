@@ -47,6 +47,11 @@ class VectorValidationError(ValueError):
     pass
 
 
+class RepositoryNotIndexedError(Exception):
+    """Raised when attempting to search a repository that has not been indexed."""
+    pass
+
+
 class VectorStoreService:
     """
     Manages persistent FAISS vector indexes and SQLite metadata storage.
@@ -489,6 +494,116 @@ class VectorStoreService:
             if row is None:
                 return None
             return dict(row)
+
+    def search_vectors(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        query_vector: Sequence[float],
+        top_k: int = 10,
+        min_similarity: float = 0.0,
+        file_path_filter: Optional[str] = None,
+        language_filter: Optional[str] = None,
+        model_name: Optional[str] = None,
+        dim: Optional[int] = None,
+    ) -> List[Tuple[float, Dict[str, Any]]]:
+        """
+        Executes inner-product vector similarity search over a repository's FAISS index.
+        Applies metadata filtering and returns top-k matching chunk metadata dictionaries
+        sorted by descending similarity score.
+        """
+        m_name = model_name or self.model_name
+        d = dim or self.dimension
+
+        # 1. Validate query vector
+        q_arr = self.validate_vector(query_vector, d)
+        norm = float(np.linalg.norm(q_arr))
+        if norm > 1e-12:
+            q_arr = (q_arr / norm).astype(np.float32)
+        else:
+            raise VectorValidationError("Query vector cannot be all zeros.")
+
+        # 2. Check if repository index exists and contains vectors
+        file_path = self._get_index_file_path(repo_owner, repo_name, m_name, d)
+        cache_key = self._get_index_cache_key(repo_owner, repo_name, m_name, d)
+
+        with self._indices_lock:
+            has_cached = cache_key in self._indices and self._indices[cache_key].ntotal > 0
+
+        if not file_path.exists() and not has_cached:
+            raise RepositoryNotIndexedError(
+                f"Repository '{repo_owner}/{repo_name}' has no indexed vectors. Please index or store vectors first."
+            )
+
+        index = self.get_or_create_index(repo_owner, repo_name, m_name, d)
+        if index.ntotal == 0:
+            raise RepositoryNotIndexedError(
+                f"Repository '{repo_owner}/{repo_name}' has no indexed vectors. Please index or store vectors first."
+            )
+
+        # 3. Determine fetch depth (over-fetch if filtering is requested)
+        has_filter = bool(
+            (file_path_filter and file_path_filter.strip()) or
+            (language_filter and language_filter.strip())
+        )
+        if has_filter:
+            fetch_k = min(index.ntotal, max(top_k * 5, 50))
+        else:
+            fetch_k = min(index.ntotal, top_k)
+
+        # 4. Search FAISS index
+        distances, ids = index.search(q_arr.reshape(1, -1), fetch_k)
+
+        # 5. Filter out sentinel IDs (-1) and clamp scores
+        valid_matches: List[Tuple[int, float]] = []
+        for score, vec_id in zip(distances[0], ids[0]):
+            if vec_id == -1:
+                continue
+            # Clamp similarity score to [-1.0, 1.0] for floating point safety
+            clamped_score = max(-1.0, min(1.0, float(score)))
+            valid_matches.append((int(vec_id), clamped_score))
+
+        if not valid_matches:
+            return []
+
+        # 6. Fetch matching rows from SQLite vector_metadata in a single batched query
+        id_to_score = {vec_id: score for vec_id, score in valid_matches}
+        vec_ids = list(id_to_score.keys())
+
+        placeholders = ",".join("?" for _ in vec_ids)
+        query_sql = f"SELECT * FROM vector_metadata WHERE vector_id IN ({placeholders});"
+
+        with self._db_lock, self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query_sql, vec_ids)
+            rows = cur.fetchall()
+
+        results: List[Tuple[float, Dict[str, Any]]] = []
+        clean_path_filter = file_path_filter.strip().lower() if file_path_filter and file_path_filter.strip() else None
+        clean_lang_filter = language_filter.strip().lower() if language_filter and language_filter.strip() else None
+
+        for row in rows:
+            meta = dict(row)
+            v_id = meta["vector_id"]
+            score = id_to_score.get(v_id, 0.0)
+
+            # Filter by min_similarity
+            if score < min_similarity:
+                continue
+
+            # Substring case-insensitive match on file_path
+            if clean_path_filter and clean_path_filter not in meta["file_path"].lower():
+                continue
+
+            # Exact case-insensitive match on language
+            if clean_lang_filter and clean_lang_filter != meta["language"].lower():
+                continue
+
+            results.append((score, meta))
+
+        # 7. Sort descending by similarity score and truncate to top_k
+        results.sort(key=lambda x: x[0], reverse=True)
+        return results[:top_k]
 
     def delete_repository_vectors(
         self,

@@ -18,6 +18,7 @@ import {
   Layers,
   Sparkles,
   Database,
+  SearchCode,
 } from 'lucide-react';
 import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse, ChunkRepoResponse, EmbedRepoResponse } from '@/types';
 import { CodeViewer } from './CodeViewer';
@@ -25,6 +26,7 @@ import { CodeIntelligenceView } from './CodeIntelligenceView';
 import { CodeChunkingView } from './CodeChunkingView';
 import { CodeEmbeddingView } from './CodeEmbeddingView';
 import { VectorStoreView } from './VectorStoreView';
+import { SemanticSearchView } from './SemanticSearchView';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -61,6 +63,9 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
 
   // FAISS vector store state (Phase 5C)
   const [showVectorStore, setShowVectorStore] = useState(false);
+
+  // Semantic Code Search state (Phase 5D)
+  const [showSemanticSearch, setShowSemanticSearch] = useState(false);
 
   const API_BASE =
     typeof window !== 'undefined'
@@ -435,6 +440,20 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             <Database className="w-3.5 h-3.5 text-cyan-400" />
             <span>Vector Store</span>
           </button>
+
+          {/* Action: Semantic Code Search (Phase 5D) */}
+          <button
+            onClick={() => setShowSemanticSearch((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              showSemanticSearch
+                ? 'bg-teal-950/80 text-teal-300 border-teal-700/60'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Semantic search across indexed code vectors"
+          >
+            <SearchCode className="w-3.5 h-3.5 text-teal-400" />
+            <span>Semantic Search</span>
+          </button>
         </div>
       </div>
 
@@ -537,6 +556,23 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             repo={metadata.name}
             repoUrl={metadata.html_url}
             onClose={() => setShowVectorStore(false)}
+          />
+        </div>
+      )}
+
+      {/* Semantic Code Search View (Phase 5D, when open) */}
+      {showSemanticSearch && (
+        <div className="pt-1">
+          <SemanticSearchView
+            owner={metadata.owner}
+            repo={metadata.name}
+            repoUrl={metadata.html_url}
+            onClose={() => setShowSemanticSearch(false)}
+            onOpenVectorStore={() => {
+              setShowSemanticSearch(false);
+              setShowVectorStore(true);
+            }}
+            onSelectFile={(path) => handleExtractSingleFile(path)}
           />
         </div>
       )}

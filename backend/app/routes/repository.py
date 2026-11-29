@@ -1,3 +1,5 @@
+import asyncio
+import time
 from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException, Query, status
@@ -19,6 +21,9 @@ from app.models.repository import (
     FilesResponse,
     InspectRepoRequest,
     InspectRepoResponse,
+    SearchRepoRequest,
+    SearchRepoResponse,
+    SearchResultItem,
     StoreVectorsRequest,
     StoreVectorsResponse,
     VectorStatsResponse,
@@ -26,7 +31,11 @@ from app.models.repository import (
 from app.services.ast_parser_service import ASTParserService
 from app.services.code_chunking_service import CodeChunkingService
 from app.services.embedding_service import EmbeddingService, ModelLoadingError
-from app.services.vector_store_service import VectorStoreService, VectorValidationError
+from app.services.vector_store_service import (
+    VectorStoreService,
+    VectorValidationError,
+    RepositoryNotIndexedError,
+)
 from app.services.code_extraction_service import (
     CodeExtractionService,
     ExtractionStatus,
@@ -819,6 +828,118 @@ async def delete_repository_vectors(payload: DeleteVectorsRequest):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error deleting repository vectors: {str(exc)}",
         )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5D-1: Semantic Code Search
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/search",
+    response_model=SearchRepoResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid repository URL or query parameters"},
+        404: {"model": ErrorResponse, "description": "Repository not found or not indexed"},
+        500: {"model": ErrorResponse, "description": "Search or embedding generation failure"},
+    },
+    summary="Semantic code search across indexed repository vectors",
+)
+async def search_repository(payload: SearchRepoRequest):
+    """
+    Executes a semantic code search over an indexed repository:
+    1. Parses repository URL to resolve owner and repo.
+    2. Embeds the natural language or code query via EmbeddingService.
+    3. Runs vector similarity search via VectorStoreService using FAISS inner product.
+    4. Applies optional filters (file path substring, language exact match, min similarity).
+    5. Returns ranked matches with full metadata and source code snippets, never leaking raw vectors.
+    """
+    github_service = GitHubService()
+    try:
+        owner, repo = github_service.parse_repo_url(payload.url)
+    except (InvalidRepositoryURLError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid repository URL: {str(exc)}",
+        )
+
+    embedding_service = EmbeddingService()
+    vector_store_service = VectorStoreService()
+
+    start_time = time.perf_counter()
+
+    try:
+        query_vector = await embedding_service.embed_query(payload.query)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid search query: {str(exc)}",
+        )
+    except ModelLoadingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Embedding model failure: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Query embedding generation error: {str(exc)}",
+        )
+
+    try:
+        raw_results = await asyncio.to_thread(
+            vector_store_service.search_vectors,
+            repo_owner=owner,
+            repo_name=repo,
+            query_vector=query_vector,
+            top_k=payload.top_k,
+            min_similarity=payload.min_similarity,
+            file_path_filter=payload.file_path_filter,
+            language_filter=payload.language_filter,
+        )
+    except RepositoryNotIndexedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Repository '{owner}/{repo}' is not indexed. Please index its vectors first before searching.",
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Search parameter error: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Vector search failure: {str(exc)}",
+        )
+
+    processing_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+
+    items: List[SearchResultItem] = []
+    for score, meta in raw_results:
+        items.append(
+            SearchResultItem(
+                chunk_id=meta.get("chunk_id", ""),
+                file_path=meta.get("file_path", ""),
+                chunk_type=meta.get("chunk_type", "block"),
+                language=meta.get("language", ""),
+                start_line=int(meta.get("start_line", 1)),
+                end_line=int(meta.get("end_line", 1)),
+                symbol_name=meta.get("symbol_name") or meta.get("name"),
+                parent=meta.get("parent_symbol") or meta.get("parent"),
+                content_hash=meta.get("content_hash", ""),
+                similarity_score=score,
+            )
+        )
+
+    return SearchRepoResponse(
+        owner=owner,
+        repo=repo,
+        query=payload.query.strip(),
+        total_results=len(items),
+        processing_time_ms=processing_time_ms,
+        results=items,
+    )
+
 
 
 

@@ -1,0 +1,536 @@
+'use client';
+
+import React, { useState, useTransition } from 'react';
+import {
+  Search,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronUp,
+  FileCode,
+  ExternalLink,
+  Loader2,
+  AlertCircle,
+  Database,
+  X,
+  Code2,
+  Sparkles,
+  Clock,
+  ArrowRight,
+  Filter,
+} from 'lucide-react';
+import { SearchRepoRequest, SearchRepoResponse, SearchResultItem } from '@/types';
+
+interface SemanticSearchViewProps {
+  owner: string;
+  repo: string;
+  repoUrl: string;
+  onClose: () => void;
+  onOpenVectorStore?: () => void;
+  onSelectFile?: (filePath: string) => void;
+}
+
+const EXAMPLE_QUERIES = [
+  'error handling and exception recovery',
+  'authentication and bearer token validation',
+  'database connection and query execution',
+  'HTTP request routing and middleware',
+];
+
+const LANGUAGE_OPTIONS = [
+  'All',
+  'Python',
+  'TypeScript',
+  'JavaScript',
+  'Java',
+  'Go',
+  'Rust',
+  'C',
+  'C++',
+];
+
+const TOP_K_OPTIONS = [5, 10, 20];
+
+export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
+  owner,
+  repo,
+  repoUrl,
+  onClose,
+  onOpenVectorStore,
+  onSelectFile,
+}) => {
+  const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+  const [query, setQuery] = useState('');
+  const [topK, setTopK] = useState<number>(10);
+  const [minSimilarity, setMinSimilarity] = useState<number>(0.2);
+  const [filePathFilter, setFilePathFilter] = useState('');
+  const [languageFilter, setLanguageFilter] = useState('All');
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(false);
+  const [, startTransition] = useTransition();
+  const [searchResponse, setSearchResponse] = useState<SearchRepoResponse | null>(null);
+  const [isUnindexed, setIsUnindexed] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSearch = async (searchQueryText?: string) => {
+    const textToSearch = (searchQueryText ?? query).trim();
+    if (!textToSearch) return;
+
+    if (searchQueryText) {
+      setQuery(searchQueryText);
+    }
+
+    setIsLoading(true);
+    setError(null);
+    setIsUnindexed(false);
+
+    try {
+      const payload: SearchRepoRequest = {
+        url: repoUrl,
+        query: textToSearch,
+        top_k: topK,
+        min_similarity: minSimilarity,
+        file_path_filter: filePathFilter.trim() ? filePathFilter.trim() : null,
+        language_filter: languageFilter !== 'All' ? languageFilter : null,
+      };
+
+      const res = await fetch(`${API_BASE}/api/repositories/search`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.status === 404) {
+        setIsUnindexed(true);
+        setSearchResponse(null);
+        return;
+      }
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || `Search failed with status ${res.status}`);
+      }
+
+      startTransition(() => {
+        setSearchResponse(data as SearchRepoResponse);
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Semantic search request failed';
+      setError(msg);
+      setSearchResponse(null);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleSearch();
+    }
+  };
+
+  const getTypeBadgeStyle = (type: string) => {
+    switch (type.toLowerCase()) {
+      case 'function':
+        return 'bg-blue-950/60 text-blue-300 border-blue-800/50';
+      case 'method':
+        return 'bg-cyan-950/60 text-cyan-300 border-cyan-800/50';
+      case 'class':
+      case 'struct':
+        return 'bg-amber-950/60 text-amber-300 border-amber-800/50';
+      case 'interface':
+      case 'type':
+      case 'enum':
+        return 'bg-purple-950/60 text-purple-300 border-purple-800/50';
+      case 'import':
+        return 'bg-emerald-950/60 text-emerald-300 border-emerald-800/50';
+      default:
+        return 'bg-slate-800 text-slate-300 border-slate-700';
+    }
+  };
+
+  const formatSimilarity = (score: number) => {
+    const pct = Math.max(0, Math.min(100, score * 100));
+    return `${pct.toFixed(1)}%`;
+  };
+
+  return (
+    <div className="rounded-xl bg-slate-900 border border-slate-800 shadow-xl overflow-hidden flex flex-col my-4 animate-in fade-in duration-150">
+      {/* Header */}
+      <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-teal-500/10 border border-teal-500/20 flex items-center justify-center">
+            <Search className="w-4 h-4 text-teal-400" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-white">Semantic Code Search</h3>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-teal-950/80 text-teal-300 border border-teal-800/50">
+                Phase 5D
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              Query code semantically with Jina embeddings and FAISS inner-product ranking ({owner}/{repo})
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+          title="Close search panel"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Search Input Bar */}
+      <div className="p-4 border-b border-slate-800/80 bg-slate-950/40 space-y-3">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Search code semantics, e.g. 'JWT token verification' or 'def handle_error'..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-slate-900 border border-slate-700/80 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/40 transition-all font-mono"
+              disabled={isLoading}
+            />
+            {query && (
+              <button
+                onClick={() => setQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-xs"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          <button
+            onClick={() => handleSearch()}
+            disabled={isLoading || !query.trim()}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-medium text-xs transition-colors shadow-sm shrink-0"
+          >
+            {isLoading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Searching...</span>
+              </>
+            ) : (
+              <>
+                <Search className="w-3.5 h-3.5" />
+                <span>Search</span>
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={() => setShowFilters((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium transition-colors shrink-0 ${
+              showFilters || filePathFilter || languageFilter !== 'All' || minSimilarity > 0.2 || topK !== 10
+                ? 'bg-teal-950/70 text-teal-300 border-teal-800/60'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Toggle search filters"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filters</span>
+            {showFilters ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          </button>
+        </div>
+
+        {/* Collapsible Filter Bar */}
+        {showFilters && (
+          <div className="p-3.5 rounded-lg bg-slate-900/90 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs animate-in fade-in duration-100">
+            {/* Top K */}
+            <div className="space-y-1">
+              <label className="text-slate-400 font-mono text-[11px] flex items-center justify-between">
+                <span>Top Results:</span>
+                <span className="text-teal-400 font-semibold">{topK}</span>
+              </label>
+              <div className="flex gap-1.5">
+                {TOP_K_OPTIONS.map((k) => (
+                  <button
+                    key={k}
+                    onClick={() => setTopK(k)}
+                    className={`flex-1 py-1 rounded text-xs font-mono border transition-colors ${
+                      topK === k
+                        ? 'bg-teal-950/80 text-teal-300 border-teal-700/60 font-semibold'
+                        : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800'
+                    }`}
+                  >
+                    {k}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Min Similarity */}
+            <div className="space-y-1">
+              <label className="text-slate-400 font-mono text-[11px] flex items-center justify-between">
+                <span>Min Similarity:</span>
+                <span className="text-teal-400 font-semibold">{minSimilarity.toFixed(2)}</span>
+              </label>
+              <input
+                type="range"
+                min="0.0"
+                max="0.9"
+                step="0.05"
+                value={minSimilarity}
+                onChange={(e) => setMinSimilarity(parseFloat(e.target.value))}
+                className="w-full accent-teal-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+              />
+            </div>
+
+            {/* Language Filter */}
+            <div className="space-y-1">
+              <label className="text-slate-400 font-mono text-[11px]">Language:</label>
+              <select
+                value={languageFilter}
+                onChange={(e) => setLanguageFilter(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded bg-slate-950/80 border border-slate-800 text-slate-200 text-xs font-mono focus:outline-none focus:border-teal-500/60"
+              >
+                {LANGUAGE_OPTIONS.map((lang) => (
+                  <option key={lang} value={lang}>
+                    {lang}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* File Path Substring */}
+            <div className="space-y-1">
+              <label className="text-slate-400 font-mono text-[11px]">Path Substring:</label>
+              <input
+                type="text"
+                value={filePathFilter}
+                onChange={(e) => setFilePathFilter(e.target.value)}
+                placeholder="e.g. src/ or backend/"
+                className="w-full px-2.5 py-1 rounded bg-slate-950/80 border border-slate-800 text-slate-200 text-xs font-mono placeholder-slate-600 focus:outline-none focus:border-teal-500/60"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* Example Queries Pill Bar (when idle or without results) */}
+        {!searchResponse && !isLoading && !isUnindexed && (
+          <div className="flex items-center gap-2 flex-wrap pt-1">
+            <span className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-teal-400" /> Suggested queries:
+            </span>
+            {EXAMPLE_QUERIES.map((eq) => (
+              <button
+                key={eq}
+                onClick={() => handleSearch(eq)}
+                className="text-[11px] font-mono px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-teal-300 border border-slate-800 transition-colors"
+              >
+                &ldquo;{eq}&rdquo;
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Main Content Area */}
+      <div className="p-4 space-y-4">
+        {/* Loading State */}
+        {isLoading && (
+          <div className="py-12 flex flex-col items-center justify-center text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-teal-500/10 border border-teal-500/20 flex items-center justify-center animate-pulse">
+              <Loader2 className="w-5 h-5 text-teal-400 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-slate-200">
+                Embedding query & searching FAISS index...
+              </p>
+              <p className="text-xs text-slate-500 font-mono">
+                Model: jinaai/jina-embeddings-v2-base-code • Inner Product Ranking
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Error Notice */}
+        {error && (
+          <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button onClick={() => setError(null)} className="text-slate-400 hover:text-slate-200">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Unindexed Repository State */}
+        {isUnindexed && !isLoading && (
+          <div className="py-8 px-6 rounded-xl bg-amber-950/20 border border-amber-800/40 text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto">
+              <Database className="w-5 h-5 text-amber-400" />
+            </div>
+            <div className="space-y-1 max-w-md mx-auto">
+              <h4 className="text-sm font-semibold text-amber-200">Repository Not Indexed</h4>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                Vectors have not been indexed for <span className="font-mono text-slate-300">{owner}/{repo}</span> yet.
+                Generate and store FAISS embeddings first to enable fast semantic code similarity search.
+              </p>
+            </div>
+            {onOpenVectorStore && (
+              <button
+                onClick={onOpenVectorStore}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs transition-colors shadow-sm"
+              >
+                <Database className="w-3.5 h-3.5" />
+                <span>Go to Vector Store</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Empty Results State */}
+        {searchResponse && searchResponse.results.length === 0 && !isLoading && (
+          <div className="py-10 text-center space-y-2">
+            <div className="w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center mx-auto text-slate-500">
+              <Filter className="w-4 h-4" />
+            </div>
+            <p className="text-sm font-medium text-slate-300">No matching code chunks found</p>
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              No code chunks met the similarity threshold (min_similarity = {minSimilarity}).
+              Try lowering the similarity threshold or removing language and path filters.
+            </p>
+          </div>
+        )}
+
+        {/* Results List */}
+        {searchResponse && searchResponse.results.length > 0 && !isLoading && (
+          <div className="space-y-3">
+            {/* Results Header */}
+            <div className="flex items-center justify-between text-xs font-mono text-slate-400 pb-2 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <span className="text-slate-200 font-semibold">{searchResponse.total_results}</span>
+                <span>matches for</span>
+                <span className="text-teal-300 font-medium">&ldquo;{searchResponse.query}&rdquo;</span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-500">
+                <Clock className="w-3.5 h-3.5" />
+                <span>{searchResponse.processing_time_ms} ms</span>
+              </div>
+            </div>
+
+            {/* Result Cards */}
+            <div className="space-y-2.5">
+              {searchResponse.results.map((item: SearchResultItem, idx: number) => {
+                const scorePct = Math.max(0, Math.min(100, item.similarity_score * 100));
+
+                return (
+                  <div
+                    key={item.chunk_id || idx}
+                    className="p-3.5 rounded-lg bg-slate-950/60 border border-slate-800 hover:border-slate-700/80 transition-all space-y-2.5 group"
+                  >
+                    {/* Top Row: Rank, Symbol / Type, File Path, Actions */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        {/* Rank Badge */}
+                        <span className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700 shrink-0">
+                          #{idx + 1}
+                        </span>
+
+                        {/* Symbol Name or Fallback */}
+                        <div className="flex items-center gap-1.5 font-mono text-xs font-semibold text-slate-200 truncate">
+                          <Code2 className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                          <span className="truncate">
+                            {item.symbol_name || `${item.chunk_type} chunk`}
+                          </span>
+                          {item.parent && (
+                            <span className="text-slate-500 text-[11px] font-normal truncate">
+                              in {item.parent}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Chunk Type Badge */}
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-mono border uppercase tracking-wider ${getTypeBadgeStyle(
+                            item.chunk_type
+                          )}`}
+                        >
+                          {item.chunk_type}
+                        </span>
+
+                        {/* Language Badge */}
+                        {item.language && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800/80 text-slate-400 border border-slate-700/60">
+                            {item.language}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Right: Similarity Score & View File Action */}
+                      <div className="flex items-center gap-3 shrink-0">
+                        {/* Similarity Score Pill */}
+                        <div className="flex items-center gap-2 font-mono text-xs">
+                          <div className="w-16 h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-teal-500 to-emerald-400 rounded-full"
+                              style={{ width: `${scorePct}%` }}
+                            />
+                          </div>
+                          <span className="text-emerald-400 font-semibold">
+                            {formatSimilarity(item.similarity_score)}
+                          </span>
+                        </div>
+
+                        {/* View File Button */}
+                        {onSelectFile && (
+                          <button
+                            onClick={() => onSelectFile(item.file_path)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-mono transition-colors"
+                            title={`Open ${item.file_path} in Code Viewer`}
+                          >
+                            <FileCode className="w-3 h-3 text-slate-400" />
+                            <span>View</span>
+                            <ExternalLink className="w-2.5 h-2.5 text-slate-500" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Coordinates: File Path and Line Range */}
+                    <div className="flex items-center gap-2 text-xs font-mono text-slate-400 pl-7">
+                      <span className="text-slate-300 truncate" title={item.file_path}>
+                        {item.file_path}
+                      </span>
+                      <span className="text-slate-600">•</span>
+                      <span className="text-teal-400/90 shrink-0">
+                        L{item.start_line}–L{item.end_line}
+                      </span>
+                      <span className="text-slate-600">•</span>
+                      <span className="text-slate-500 text-[11px] truncate">
+                        hash: {item.content_hash.slice(0, 8)}
+                      </span>
+                    </div>
+
+                    {/* Source Code Snippet Preview (if provided) */}
+                    {item.source_code && (
+                      <div className="pl-7 pt-1">
+                        <pre className="p-2.5 rounded bg-slate-950 border border-slate-800/80 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-36 leading-relaxed">
+                          <code>{item.source_code}</code>
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

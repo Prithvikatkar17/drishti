@@ -324,5 +324,42 @@ export interface DeleteVectorsResponse {
   message: string;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 5D: Semantic Code Search types
+// ---------------------------------------------------------------------------
+
+export interface SearchRepoRequest {
+  url: string;
+  query: string;
+  top_k?: number;
+  min_similarity?: number;
+  file_path_filter?: string | null;
+  language_filter?: string | null;
+}
+
+export interface SearchResultItem {
+  chunk_id: string;
+  file_path: string;
+  language: string;
+  chunk_type: string;
+  symbol_name?: string | null;
+  parent?: string | null;
+  start_line: number;
+  end_line: number;
+  similarity_score: number;
+  content_hash: string;
+  source_code?: string | null;
+}
+
+export interface SearchRepoResponse {
+  owner: string;
+  repo: string;
+  query: string;
+  total_results: number;
+  processing_time_ms: number;
+  results: SearchResultItem[];
+}
+
+
 
 

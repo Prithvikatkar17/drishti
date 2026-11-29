@@ -167,6 +167,34 @@ class EmbeddingService:
         stats.processing_time_ms = elapsed_ms
         return embeddings, stats
 
+    async def embed_query(self, query_text: str) -> List[float]:
+        """
+        Generates a normalized embedding vector for a single query text asynchronously.
+        Executes model inference off the main event loop via asyncio.to_thread.
+        """
+        if query_text is None:
+            raise ValueError("Query text cannot be None.")
+        clean_query = query_text.strip()
+        if not clean_query:
+            raise ValueError("Query text cannot be empty or whitespace.")
+
+        vector = await asyncio.to_thread(self._embed_single_text_sync, clean_query)
+        return vector
+
+    def _embed_single_text_sync(self, text: str) -> List[float]:
+        """Synchronously encode and normalize a single text string."""
+        model = self.get_model()
+        vectors = self._encode_batch(model, [text])
+        if not vectors or len(vectors) != 1:
+            raise ModelLoadingError("Model failed to produce embedding for query text.")
+        raw_vec = vectors[0]
+        norm_vec = self.normalize_vector(raw_vec)
+        if len(norm_vec) != self.dimensions:
+            raise ValueError(f"Expected {self.dimensions} dimensions, got {len(norm_vec)}")
+        if not all(math.isfinite(x) for x in norm_vec):
+            raise ValueError("Embedding vector contains non-finite values.")
+        return norm_vec
+
     def _process_chunks_sync(
         self,
         chunks: List[CodeChunk],
