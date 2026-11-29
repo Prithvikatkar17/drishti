@@ -34,6 +34,9 @@ from .repository import (
     SearchRepoRequest,
     SearchResultItem,
     SearchRepoResponse,
+    AskRepoRequest,
+    AskCitationItem,
+    AskRepoResponse,
 )
 
 __all__ = [
@@ -71,7 +74,11 @@ __all__ = [
     "SearchRepoRequest",
     "SearchResultItem",
     "SearchRepoResponse",
+    "AskRepoRequest",
+    "AskCitationItem",
+    "AskRepoResponse",
 ]
+
 
 
 

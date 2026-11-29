@@ -58,6 +58,29 @@ class Settings(BaseSettings):
     VECTOR_STORE_DIMENSION: int = 768
     VECTOR_STORE_MODEL_NAME: str = "jinaai/jina-embeddings-v2-base-code"
 
+    # Phase 6B: Gemini RAG & LLM settings
+    GEMINI_API_KEY: Optional[str] = None
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    LLM_TIMEOUT_SECONDS: float = 30.0
+    RAG_MAX_CONTEXT_CHARS: int = 24000
+
+    @property
+    def gemini_api_key(self) -> Optional[str]:
+        return self.GEMINI_API_KEY
+
+    @property
+    def gemini_model(self) -> str:
+        return self.GEMINI_MODEL
+
+    @property
+    def llm_timeout_seconds(self) -> float:
+        return self.LLM_TIMEOUT_SECONDS
+
+    @property
+    def rag_max_context_chars(self) -> int:
+        return self.RAG_MAX_CONTEXT_CHARS
+
+
 
 settings = Settings()
 

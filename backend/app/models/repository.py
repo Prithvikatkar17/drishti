@@ -588,6 +588,70 @@ class SearchRepoResponse(BaseModel):
     results: List[SearchResultItem] = Field(default_factory=list, description="Ranked search results")
 
 
+# ---------------------------------------------------------------------------
+# Phase 6B: Repository Q&A (RAG) Models
+# ---------------------------------------------------------------------------
+
+class AskRepoRequest(BaseModel):
+    """Request body for POST /api/repositories/ask."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/pallets/click", "pallets/flask"],
+    )
+    question: str = Field(
+        ...,
+        min_length=1,
+        max_length=2000,
+        description="Natural language question about the repository architecture or code",
+        examples=["How is error handling structured?", "Where is token verification implemented?"],
+    )
+    top_k: int = Field(
+        6,
+        ge=1,
+        le=20,
+        description="Maximum number of context chunks to retrieve for grounding",
+    )
+    min_similarity: float = Field(
+        0.2,
+        ge=-1.0,
+        le=1.0,
+        description="Minimum cosine similarity cutoff for relevant context",
+    )
+    file_path_filter: Optional[str] = Field(
+        None,
+        description="Optional case-insensitive substring filter for file paths",
+    )
+    language_filter: Optional[str] = Field(
+        None,
+        description="Optional case-insensitive exact filter for programming language",
+    )
+
+
+class AskCitationItem(BaseModel):
+    """Citation metadata identifying code chunks used to ground the LLM answer."""
+    chunk_id: str = Field(..., description="Unique chunk identifier")
+    file_path: str = Field(..., description="Repository-relative file path")
+    language: str = Field(..., description="Programming language")
+    chunk_type: str = Field(..., description="Type of chunk (function, class, method, etc.)")
+    symbol_name: Optional[str] = Field(None, description="Symbol name if available")
+    start_line: int = Field(..., description="1-indexed starting line")
+    end_line: int = Field(..., description="1-indexed ending line")
+    similarity_score: float = Field(..., description="Cosine similarity score [-1.0, 1.0]")
+
+
+class AskRepoResponse(BaseModel):
+    """Response body for POST /api/repositories/ask."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    question: str = Field(..., description="Question asked by the user")
+    answer: str = Field(..., description="Grounded answer synthesized by the LLM")
+    model: str = Field(..., description="LLM model used for synthesis")
+    citations: List[AskCitationItem] = Field(default_factory=list, description="Retrieved code citations")
+    processing_time_ms: float = Field(..., description="Total pipeline execution time in milliseconds")
+
+
+
 
 
 

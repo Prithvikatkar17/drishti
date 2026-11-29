@@ -33,6 +33,7 @@ async def health_check():
         "service": "drishti-backend",
         "version": __version__,
         "github_token_configured": bool(settings.GITHUB_TOKEN and settings.GITHUB_TOKEN.strip()),
+        "llm_configured": bool(settings.gemini_api_key and settings.gemini_api_key.strip()),
     }
 
 # Register API routes

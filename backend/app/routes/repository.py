@@ -24,6 +24,9 @@ from app.models.repository import (
     SearchRepoRequest,
     SearchRepoResponse,
     SearchResultItem,
+    AskRepoRequest,
+    AskCitationItem,
+    AskRepoResponse,
     StoreVectorsRequest,
     StoreVectorsResponse,
     VectorStatsResponse,
@@ -35,6 +38,11 @@ from app.services.vector_store_service import (
     VectorStoreService,
     VectorValidationError,
     RepositoryNotIndexedError,
+)
+from app.services.llm_service import (
+    LLMService,
+    LLMNotConfiguredError,
+    LLMProviderError,
 )
 from app.services.code_extraction_service import (
     CodeExtractionService,
@@ -942,6 +950,172 @@ async def search_repository(payload: SearchRepoRequest):
         processing_time_ms=processing_time_ms,
         results=items,
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 6B: Repository Q&A (RAG) Endpoints
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/ask",
+    response_model=AskRepoResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid repository URL or question"},
+        404: {"model": ErrorResponse, "description": "Repository not indexed"},
+        502: {"model": ErrorResponse, "description": "LLM provider upstream error"},
+        503: {"model": ErrorResponse, "description": "LLM service not configured"},
+        500: {"model": ErrorResponse, "description": "Internal server or embedding error"},
+    },
+    summary="Repository Q&A (RAG) grounded in indexed code context",
+)
+async def ask_repository(payload: AskRepoRequest):
+    """
+    Code-grounded question answering for GitHub repositories:
+    1. Parses repository URL to resolve owner and repo.
+    2. Embeds the question via EmbeddingService (Phase 5B).
+    3. Retrieves top-k semantically relevant code chunks via VectorStoreService (Phase 5C/5D).
+    4. Filters for chunks with non-empty source_code (Phase 6A).
+    5. If no relevant chunks exist, returns a grounded response without calling Gemini.
+    6. Calls Gemini generateContent via LLMService (Phase 6B) with strict system instructions and citations.
+    7. Returns the answer with citation coordinates and processing time.
+    """
+    github_service = GitHubService()
+    try:
+        owner, repo = github_service.parse_repo_url(payload.url)
+    except (InvalidRepositoryURLError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid repository URL: {str(exc)}",
+        )
+
+    start_time = time.perf_counter()
+
+    embedding_service = EmbeddingService()
+    vector_store_service = VectorStoreService()
+    llm_service = LLMService()
+
+    # 1. Embed user question
+    try:
+        question_vector = await embedding_service.embed_query(payload.question)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid question: {str(exc)}",
+        )
+    except ModelLoadingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Embedding model failure: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Question embedding generation error: {str(exc)}",
+        )
+
+    # 2. Retrieve candidate chunks from FAISS & SQLite
+    try:
+        raw_results = await asyncio.to_thread(
+            vector_store_service.search_vectors,
+            repo_owner=owner,
+            repo_name=repo,
+            query_vector=question_vector,
+            top_k=payload.top_k,
+            min_similarity=payload.min_similarity,
+            file_path_filter=payload.file_path_filter,
+            language_filter=payload.language_filter,
+        )
+    except RepositoryNotIndexedError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Repository '{owner}/{repo}' is not indexed. Please index its vectors first before asking questions.",
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Search parameter error: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Vector search failure: {str(exc)}",
+        )
+
+    # 3. Filter to chunks with non-empty source_code
+    valid_chunks: List[dict] = []
+    citations: List[AskCitationItem] = []
+
+    for score, meta in raw_results:
+        src = meta.get("source_code")
+        if src and src.strip():
+            valid_chunks.append(meta)
+            citations.append(
+                AskCitationItem(
+                    chunk_id=meta.get("chunk_id", ""),
+                    file_path=meta.get("file_path", ""),
+                    language=meta.get("language", ""),
+                    chunk_type=meta.get("chunk_type", "code"),
+                    symbol_name=meta.get("symbol_name") or meta.get("name"),
+                    start_line=int(meta.get("start_line", 1)),
+                    end_line=int(meta.get("end_line", 1)),
+                    similarity_score=score,
+                )
+            )
+
+    # 4. Handle zero matching chunks gracefully without consuming LLM quota
+    if not valid_chunks:
+        processing_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+        fallback_msg = (
+            f"No relevant indexed code chunks were found in '{owner}/{repo}' for this question "
+            f"(min_similarity cutoff: {payload.min_similarity}). "
+            "If this repository was indexed prior to Phase 6A, consider re-indexing it in Vector Store to ensure code snippets are persisted."
+        )
+        return AskRepoResponse(
+            owner=owner,
+            repo=repo,
+            question=payload.question.strip(),
+            answer=fallback_msg,
+            model="none",
+            citations=[],
+            processing_time_ms=processing_time_ms,
+        )
+
+    # 5. Call LLM for grounded answer generation
+    repo_identifier = f"{owner}/{repo}"
+    try:
+        answer_text, model_name = await llm_service.generate_answer(
+            repo_identifier=repo_identifier,
+            question=payload.question,
+            chunks=valid_chunks,
+        )
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        )
+    except LLMProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM Provider Error: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Q&A synthesis failure: {str(exc)}",
+        )
+
+    processing_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+
+    return AskRepoResponse(
+        owner=owner,
+        repo=repo,
+        question=payload.question.strip(),
+        answer=answer_text,
+        model=model_name,
+        citations=citations,
+        processing_time_ms=processing_time_ms,
+    )
+
 
 
 

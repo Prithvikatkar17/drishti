@@ -20,6 +20,11 @@ from .vector_store_service import (
     VectorValidationError,
     RepositoryNotIndexedError,
 )
+from .llm_service import (
+    LLMService,
+    LLMNotConfiguredError,
+    LLMProviderError,
+)
 
 __all__ = [
     "GitHubService",
@@ -44,7 +49,11 @@ __all__ = [
     "VectorStoreService",
     "VectorValidationError",
     "RepositoryNotIndexedError",
+    "LLMService",
+    "LLMNotConfiguredError",
+    "LLMProviderError",
 ]
+
 
 
 
