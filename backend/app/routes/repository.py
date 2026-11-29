@@ -916,6 +916,8 @@ async def search_repository(payload: SearchRepoRequest):
 
     items: List[SearchResultItem] = []
     for score, meta in raw_results:
+        raw_code = meta.get("source_code")
+        clean_code = raw_code if raw_code and raw_code.strip() else None
         items.append(
             SearchResultItem(
                 chunk_id=meta.get("chunk_id", ""),
@@ -928,6 +930,7 @@ async def search_repository(payload: SearchRepoRequest):
                 parent=meta.get("parent_symbol") or meta.get("parent"),
                 content_hash=meta.get("content_hash", ""),
                 similarity_score=score,
+                source_code=clean_code,
             )
         )
 

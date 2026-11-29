@@ -72,6 +72,7 @@ async def test_search_repo_success():
             assert result_item["parent"] == "AuthService"
             assert result_item["symbol_name"] == "authenticate_user"
             assert result_item["similarity_score"] == 0.95
+            assert result_item["source_code"] == "def authenticate_user(token: str):\n    return verify(token)"
             assert "vector" not in result_item  # Must NEVER leak raw vectors
 
             mock_embed.assert_awaited_once_with("find authentication function")

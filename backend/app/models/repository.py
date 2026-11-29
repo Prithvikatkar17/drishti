@@ -574,6 +574,8 @@ class SearchResultItem(BaseModel):
     end_line: int = Field(..., description="1-indexed ending line")
     similarity_score: float = Field(..., description="Cosine similarity score [-1.0, 1.0]")
     content_hash: str = Field(..., description="SHA-256 fingerprint of chunk source code")
+    source_code: Optional[str] = Field(None, description="Actual code snippet of the matched chunk")
+
 
 
 class SearchRepoResponse(BaseModel):

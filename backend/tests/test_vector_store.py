@@ -334,3 +334,65 @@ class TestVectorStoreService:
         assert stats.total_chunks == 0
         assert stats.new_vectors_inserted == 0
         assert stats.total_vectors_stored == 0
+
+    # 15. Safe migration on legacy database missing source_code column (Phase 6A)
+    def test_schema_migration_adds_source_code_column(self, temp_store_dir):
+        import sqlite3
+        db_path = Path(temp_store_dir) / "metadata.db"
+
+        # Create a legacy table without source_code
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("""
+                CREATE TABLE vector_metadata (
+                    vector_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    repo_owner TEXT NOT NULL,
+                    repo_name TEXT NOT NULL,
+                    repo_ref TEXT NOT NULL,
+                    chunk_id TEXT NOT NULL,
+                    content_hash TEXT NOT NULL,
+                    file_path TEXT NOT NULL,
+                    language TEXT NOT NULL,
+                    chunk_type TEXT NOT NULL,
+                    symbol_name TEXT,
+                    parent_symbol TEXT,
+                    start_line INTEGER NOT NULL,
+                    end_line INTEGER NOT NULL,
+                    model_name TEXT NOT NULL,
+                    dimensions INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(repo_owner, repo_name, chunk_id, model_name)
+                );
+            """)
+            conn.commit()
+
+        # Initialize service on this directory -> should safely run ALTER TABLE
+        service = VectorStoreService(storage_dir=temp_store_dir, dimension=768)
+        with service._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute("PRAGMA table_info(vector_metadata);")
+            cols = [col["name"] for col in cur.fetchall()]
+            assert "source_code" in cols
+
+    # 16. Smart backfill of source_code on unchanged content_hash (Phase 6A)
+    @pytest.mark.asyncio
+    async def test_backfill_source_code_on_unchanged_hash(self, temp_store_dir):
+        service = VectorStoreService(storage_dir=temp_store_dir, dimension=768)
+
+        # Chunk without source_code initially
+        chunk1 = make_dummy_chunk("chk_1", content="", content_hash="hash_same")
+        emb1 = make_dummy_embedding("chk_1", dim=768)
+        await service.store_vectors("ownerA", "repoA", "main", [emb1], [chunk1])
+
+        meta1 = service.get_metadata_by_id(1)
+        assert meta1["source_code"] == ""
+
+        # Same content_hash, but now incoming chunk has source_code
+        chunk2 = make_dummy_chunk("chk_1", content="def foo():\n    return 'backfilled'", content_hash="hash_same")
+        emb2 = make_dummy_embedding("chk_1", dim=768)
+        stats2 = await service.store_vectors("ownerA", "repoA", "main", [emb2], [chunk2])
+
+        assert stats2.unchanged_vectors_skipped == 1
+        meta2 = service.get_metadata_by_id(1)
+        assert meta2["source_code"] == "def foo():\n    return 'backfilled'"
+

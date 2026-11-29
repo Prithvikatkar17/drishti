@@ -178,6 +178,7 @@ class TestVectorStoreServiceSearchVectors:
         assert math.isclose(top_score, 1.0, abs_tol=1e-4)
         assert top_meta["symbol_name"] == "login"
         assert top_meta["file_path"] == "src/auth.py"
+        assert top_meta["source_code"] == "def login(): pass"
 
     @pytest.mark.asyncio
     async def test_search_vectors_filters_min_similarity_and_language(self, temp_store):

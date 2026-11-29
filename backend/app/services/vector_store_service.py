@@ -96,7 +96,7 @@ class VectorStoreService:
         return conn
 
     def _init_sqlite(self) -> None:
-        """Create the metadata table and indexes if they do not exist."""
+        """Create the metadata table and indexes if they do not exist, and apply schema migrations."""
         with self._db_lock, self._get_connection() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS vector_metadata (
@@ -117,6 +117,7 @@ class VectorStoreService:
                     dimensions INTEGER NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
+                    source_code TEXT DEFAULT '',
                     UNIQUE(repo_owner, repo_name, chunk_id, model_name)
                 );
             """)
@@ -128,6 +129,15 @@ class VectorStoreService:
                 CREATE INDEX IF NOT EXISTS idx_vm_content_hash
                 ON vector_metadata (content_hash);
             """)
+
+            # Safe schema migration: check if source_code column exists in existing database
+            cur = conn.cursor()
+            cur.execute("PRAGMA table_info(vector_metadata);")
+            columns = [col["name"] for col in cur.fetchall()]
+            if "source_code" not in columns:
+                conn.execute("ALTER TABLE vector_metadata ADD COLUMN source_code TEXT DEFAULT '';")
+                logger.info("Migrated vector_metadata schema: added source_code column.")
+
             conn.commit()
 
     # ------------------------------------------------------------------
@@ -362,7 +372,7 @@ class VectorStoreService:
                 # 2. Query SQLite for existing chunk record
                 cur.execute(
                     """
-                    SELECT vector_id, content_hash
+                    SELECT vector_id, content_hash, source_code
                     FROM vector_metadata
                     WHERE repo_owner = ? AND repo_name = ? AND chunk_id = ? AND model_name = ?;
                     """,
@@ -370,12 +380,25 @@ class VectorStoreService:
                 )
                 row = cur.fetchone()
 
+                chunk_src = getattr(chunk, "source_code", None) or ""
+
                 if row is not None:
                     existing_vector_id = row["vector_id"]
                     existing_hash = row["content_hash"]
+                    existing_src = row["source_code"] if "source_code" in row.keys() else ""
 
                     if existing_hash == chunk.content_hash:
-                        # Identical code chunk -> skip unchanged
+                        # Identical code chunk -> check if we need to backfill source_code
+                        if (not existing_src or not existing_src.strip()) and chunk_src.strip():
+                            cur.execute(
+                                """
+                                UPDATE vector_metadata
+                                SET source_code = ?, updated_at = ?
+                                WHERE vector_id = ?;
+                                """,
+                                (chunk_src, now_iso, existing_vector_id),
+                            )
+                            logger.debug("Backfilled source_code for vector_id %s (%s)", existing_vector_id, chunk.chunk_id)
                         stats.unchanged_vectors_skipped += 1
                         continue
 
@@ -389,7 +412,7 @@ class VectorStoreService:
                         UPDATE vector_metadata
                         SET content_hash = ?, repo_ref = ?, file_path = ?, language = ?,
                             chunk_type = ?, symbol_name = ?, parent_symbol = ?,
-                            start_line = ?, end_line = ?, updated_at = ?
+                            start_line = ?, end_line = ?, updated_at = ?, source_code = ?
                         WHERE vector_id = ?;
                         """,
                         (
@@ -403,6 +426,7 @@ class VectorStoreService:
                             chunk.start_line,
                             chunk.end_line,
                             now_iso,
+                            chunk_src,
                             existing_vector_id,
                         ),
                     )
@@ -415,8 +439,8 @@ class VectorStoreService:
                             repo_owner, repo_name, repo_ref, chunk_id, content_hash,
                             file_path, language, chunk_type, symbol_name, parent_symbol,
                             start_line, end_line, model_name, dimensions,
-                            created_at, updated_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                            created_at, updated_at, source_code
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
                         """,
                         (
                             repo_owner,
@@ -435,6 +459,7 @@ class VectorStoreService:
                             d,
                             now_iso,
                             now_iso,
+                            chunk_src,
                         ),
                     )
                     new_vector_id = cur.lastrowid

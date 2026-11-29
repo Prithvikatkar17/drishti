@@ -17,6 +17,8 @@ import {
   Clock,
   ArrowRight,
   Filter,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { SearchRepoRequest, SearchRepoResponse, SearchResultItem } from '@/types';
 
@@ -72,6 +74,22 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
   const [searchResponse, setSearchResponse] = useState<SearchRepoResponse | null>(null);
   const [isUnindexed, setIsUnindexed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expandedSnippets, setExpandedSnippets] = useState<Record<string, boolean>>({});
+  const [copiedSnippetId, setCopiedSnippetId] = useState<string | null>(null);
+
+  const toggleSnippet = (chunkId: string) => {
+    setExpandedSnippets((prev) => ({
+      ...prev,
+      [chunkId]: !prev[chunkId],
+    }));
+  };
+
+  const handleCopySnippet = (code: string, chunkId: string) => {
+    navigator.clipboard.writeText(code).then(() => {
+      setCopiedSnippetId(chunkId);
+      setTimeout(() => setCopiedSnippetId(null), 2000);
+    });
+  };
 
   const handleSearch = async (searchQueryText?: string) => {
     const textToSearch = (searchQueryText ?? query).trim();
@@ -516,12 +534,84 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
                       </span>
                     </div>
 
-                    {/* Source Code Snippet Preview (if provided) */}
-                    {item.source_code && (
-                      <div className="pl-7 pt-1">
-                        <pre className="p-2.5 rounded bg-slate-950 border border-slate-800/80 text-[11px] font-mono text-slate-300 overflow-x-auto max-h-36 leading-relaxed">
-                          <code>{item.source_code}</code>
-                        </pre>
+                    {/* Source Code Snippet Preview (Phase 6A) */}
+                    {item.source_code && item.source_code.trim() ? (
+                      (() => {
+                        const lines = item.source_code.split('\n');
+                        const isExpanded = !!expandedSnippets[item.chunk_id || String(idx)];
+                        const previewLines = isExpanded ? lines : lines.slice(0, 8);
+                        const hasMore = lines.length > 8;
+
+                        return (
+                          <div className="pl-7 pt-1 space-y-1.5">
+                            <div className="rounded-lg bg-[#080B11] border border-slate-800/90 overflow-hidden">
+                              {/* Snippet Header */}
+                              <div className="flex items-center justify-between px-3 py-1.5 bg-[#0C1018] border-b border-slate-800/80 text-[11px] font-mono text-slate-400">
+                                <span className="text-slate-500">
+                                  {lines.length} {lines.length === 1 ? 'line' : 'lines'} • {item.language || 'code'}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={() => handleCopySnippet(item.source_code || '', item.chunk_id || String(idx))}
+                                    className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors text-[10px]"
+                                    title="Copy code snippet to clipboard"
+                                  >
+                                    {copiedSnippetId === (item.chunk_id || String(idx)) ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-emerald-400" />
+                                        <span className="text-emerald-400">Copied</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3 h-3 text-slate-400" />
+                                        <span>Copy</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Code with Line Numbers */}
+                              <div className="flex text-xs font-mono leading-relaxed overflow-x-auto py-2">
+                                <div
+                                  className="select-none text-right pr-3 pl-3 text-slate-600 border-r border-slate-800/70 shrink-0 min-w-[2.5rem]"
+                                  aria-hidden="true"
+                                >
+                                  {previewLines.map((_, i) => (
+                                    <div key={i}>{item.start_line + i}</div>
+                                  ))}
+                                </div>
+                                <pre className="flex-1 pl-3 pr-4 text-slate-300 whitespace-pre leading-relaxed overflow-x-auto">
+                                  <code>{previewLines.join('\n')}</code>
+                                </pre>
+                              </div>
+                            </div>
+
+                            {/* Expand / Collapse Button */}
+                            {hasMore && (
+                              <button
+                                onClick={() => toggleSnippet(item.chunk_id || String(idx))}
+                                className="inline-flex items-center gap-1 text-[11px] font-mono text-teal-400 hover:text-teal-300 transition-colors pt-0.5"
+                              >
+                                {isExpanded ? (
+                                  <>
+                                    <ChevronUp className="w-3 h-3" />
+                                    <span>Show less ({lines.length - 8} lines hidden)</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ChevronDown className="w-3 h-3" />
+                                    <span>Expand full snippet ({lines.length - 8} more lines)</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })()
+                    ) : (
+                      <div className="pl-7 pt-0.5 text-[11px] font-mono text-slate-600 italic">
+                        Re-index in Vector Store to preview snippet
                       </div>
                     )}
                   </div>
