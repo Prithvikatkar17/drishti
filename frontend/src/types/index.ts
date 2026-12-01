@@ -360,6 +360,41 @@ export interface SearchRepoResponse {
   results: SearchResultItem[];
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6B: Repository Q&A (RAG) types
+// ---------------------------------------------------------------------------
+
+export interface AskRepoRequest {
+  url: string;
+  question: string;
+  top_k?: number;
+  min_similarity?: number;
+  file_path_filter?: string | null;
+  language_filter?: string | null;
+}
+
+export interface AskCitationItem {
+  chunk_id: string;
+  file_path: string;
+  language: string;
+  chunk_type: string;
+  symbol_name?: string | null;
+  start_line: number;
+  end_line: number;
+  similarity_score: number;
+}
+
+export interface AskRepoResponse {
+  owner: string;
+  repo: string;
+  question: string;
+  answer: string;
+  model: string;
+  citations: AskCitationItem[];
+  processing_time_ms: number;
+}
+
+
 
 
 

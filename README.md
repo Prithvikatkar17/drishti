@@ -64,8 +64,8 @@ Understanding large, complex, or unfamiliar codebases is one of the most persist
 
 ### Planned Features (Future Phases)
 
-* **Retrieval-Augmented Generation (Phase 6)**: Grounded repository Q&A and architecture explanations via local LLM context injection.
 * **Architectural Diagram Generation**: Automated component topology and sequence diagram synthesis based on resolved dependency graphs.
+* **Local Open-Weight LLM Support**: Optional local inference adapters (e.g., Ollama / vLLM) alongside the Gemini REST RAG engine.
 
 ---
 
@@ -432,6 +432,7 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
 | `POST` | `/api/repositories/embed` | Generate normalized 768-D vectors via local Jina Code | `{"url": "...", "ref": "main"}` |
 | `POST` | `/api/repositories/store-vectors` | Index embeddings into FAISS and store SQLite metadata | `{"url": "...", "ref": "main"}` |
 | `POST` | `/api/repositories/search` | Semantic code search across indexed vector store | `{"url": "...", "query": "...", "top_k": 10}` |
+| `POST` | `/api/repositories/ask` | Grounded Repository Q&A (RAG) via Gemini REST API | `{"url": "...", "question": "...", "top_k": 6}` |
 | `GET` | `/api/repositories/vector-stats` | Get index statistics and stored vector counts | Query: `?owner=...&repo=...` |
 | `DELETE`| `/api/repositories/vectors` | Delete stored vectors for an isolated repository | `{"owner": "...", "repo": "..."}` |
 
@@ -628,15 +629,15 @@ FAISS indices are configured as `IndexIDMap2(IndexFlatIP)`:
 | **Phase 5B**| Local Embedding Generation | Completed | Local Jina Code v2 model (768-D), $L_2$ normalization, and SQLite caching. |
 | **Phase 5C**| Persistent Local Vector Store | Completed | FAISS `IndexIDMap2(IndexFlatIP)`, SQLite metadata, and repository isolation. |
 | **Phase 5D**| Semantic Code Search | Completed | Query embedding, over-fetching FAISS similarity search, and interactive UI. |
-| **Phase 6** | RAG & Architectural Chatbot | Planned | Retrieval-augmented question answering grounded in indexed code context. |
+| **Phase 6** | Local Source Persistence & Grounded Repo Q&A | Completed | SQLite `source_code` persistence + migration, Gemini REST RAG (`/ask`), and Ask AI UI with clickable citations. |
 
 ---
 
 ## 12. Future Roadmap
 
-* **Phase 6: Retrieval-Augmented Generation (RAG) & Chatbot**
-  * Grounded repository Q&A using local open-weight language models (e.g. Llama-3, Qwen-2.5-Coder).
-  * Automatic synthesis of README documentation and architectural component summaries.
+* **Architectural Diagram Generation & Synthesis**
+  * Automatic synthesis of README documentation and architectural component topology diagrams from resolved dependency graphs.
+  * Optional local open-weight model adapters (e.g., Ollama / vLLM) for air-gapped Q&A.
 
 * **Advanced Architectural Topologies**
   * Interactive 2D/3D force-directed dependency graph visualization.

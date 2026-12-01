@@ -19,6 +19,7 @@ import {
   Sparkles,
   Database,
   SearchCode,
+  MessageSquareCode,
 } from 'lucide-react';
 import { InspectRepoResponse, FilesResponse, AnalyzeRepoResponse, ChunkRepoResponse, EmbedRepoResponse } from '@/types';
 import { CodeViewer } from './CodeViewer';
@@ -27,6 +28,7 @@ import { CodeChunkingView } from './CodeChunkingView';
 import { CodeEmbeddingView } from './CodeEmbeddingView';
 import { VectorStoreView } from './VectorStoreView';
 import { SemanticSearchView } from './SemanticSearchView';
+import { AskRepoView } from './AskRepoView';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -66,6 +68,9 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
 
   // Semantic Code Search state (Phase 5D)
   const [showSemanticSearch, setShowSemanticSearch] = useState(false);
+
+  // Repository Q&A (RAG) state (Phase 6B)
+  const [showAskRepo, setShowAskRepo] = useState(false);
 
   const API_BASE =
     typeof window !== 'undefined'
@@ -454,6 +459,20 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             <SearchCode className="w-3.5 h-3.5 text-teal-400" />
             <span>Semantic Search</span>
           </button>
+
+          {/* Action: Repository Q&A / Ask AI (Phase 6B) */}
+          <button
+            onClick={() => setShowAskRepo((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+              showAskRepo
+                ? 'bg-violet-950/80 text-violet-300 border-violet-700/60'
+                : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+            }`}
+            title="Ask AI questions grounded in indexed repository code (RAG)"
+          >
+            <MessageSquareCode className="w-3.5 h-3.5 text-violet-400" />
+            <span>Ask AI</span>
+          </button>
         </div>
       </div>
 
@@ -570,6 +589,23 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             onClose={() => setShowSemanticSearch(false)}
             onOpenVectorStore={() => {
               setShowSemanticSearch(false);
+              setShowVectorStore(true);
+            }}
+            onSelectFile={(path) => handleExtractSingleFile(path)}
+          />
+        </div>
+      )}
+
+      {/* Repository Q&A (RAG) View (Phase 6B, when open) */}
+      {showAskRepo && (
+        <div className="pt-1">
+          <AskRepoView
+            owner={metadata.owner}
+            repo={metadata.name}
+            repoUrl={metadata.html_url}
+            onClose={() => setShowAskRepo(false)}
+            onOpenVectorStore={() => {
+              setShowAskRepo(false);
               setShowVectorStore(true);
             }}
             onSelectFile={(path) => handleExtractSingleFile(path)}
