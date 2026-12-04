@@ -12,7 +12,6 @@ import {
   RefreshCw,
   Trash2,
   Loader2,
-  X,
   FileCheck,
 } from 'lucide-react';
 import { StoreVectorsResponse, VectorStatsResponse } from '@/types';
@@ -28,7 +27,6 @@ export const VectorStoreView: React.FC<VectorStoreViewProps> = ({
   owner,
   repo,
   repoUrl,
-  onClose,
 }) => {
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
@@ -164,13 +162,6 @@ export const VectorStoreView: React.FC<VectorStoreViewProps> = ({
           >
             <RefreshCw className={`w-4 h-4 ${isLoadingStats ? 'animate-spin' : ''}`} />
           </button>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
-            title="Close Vector Storage view"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </div>
 
@@ -178,14 +169,14 @@ export const VectorStoreView: React.FC<VectorStoreViewProps> = ({
       <div className="p-5 space-y-4">
         {/* Alerts */}
         {error && (
-          <div className="p-3 rounded-lg bg-rose-950/50 border border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
+          <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>{error}</span>
           </div>
         )}
 
         {successMessage && (
-          <div className="p-3 rounded-lg bg-emerald-950/50 border border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+          <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span>{successMessage}</span>
           </div>

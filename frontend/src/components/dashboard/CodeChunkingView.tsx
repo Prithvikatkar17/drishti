@@ -111,7 +111,7 @@ export const CodeChunkingView: React.FC<CodeChunkingViewProps> = ({
       </div>
 
       {/* Metrics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-zinc-950/50 border-b border-zinc-200 dark:border-zinc-800">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-white dark:bg-zinc-950/50 border-b border-zinc-200 dark:border-zinc-800">
         <div className="px-3 py-2 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800/60">
           <span className="text-[10px] uppercase font-semibold text-zinc-600 dark:text-zinc-400">Total Chunks</span>
           <div className="text-lg font-bold text-zinc-950 dark:text-white font-mono">{summary.total_chunks}</div>

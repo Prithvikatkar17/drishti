@@ -89,7 +89,7 @@ function renderFormattedAnswer(answer: string): React.ReactNode {
   const blocks = answer.split(/(```[\s\S]*?```)/g);
 
   return (
-    <div className="space-y-3 text-xs sm:text-[13px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
+    <div className="space-y-3 text-xs sm:text-[13px] text-zinc-800 dark:text-zinc-200 leading-relaxed">
       {blocks.map((block, bIdx) => {
         if (block.startsWith('```') && block.endsWith('```')) {
           const inner = block.slice(3, -3);
@@ -191,7 +191,6 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
   owner,
   repo,
   repoUrl,
-  onClose,
   onOpenVectorStore,
   onSelectFile,
 }) => {
@@ -339,13 +338,6 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
               <span>Clear History</span>
             </button>
           )}
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
-            title="Close Repository Q&A panel"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </div>
 
@@ -360,7 +352,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
               onKeyDown={handleKeyDown}
               placeholder="Ask a question about this repository (Enter to submit, Shift+Enter for newline)..."
               disabled={isLoading}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-700/80 text-sm text-zinc-900 dark:text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-600/40 transition-all resize-none font-sans"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 text-sm text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-500 focus:ring-1 focus:ring-zinc-400/40 dark:focus:ring-zinc-600/40 transition-all resize-none font-sans"
             />
           </div>
 
@@ -604,8 +596,8 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                 key={`${entry.question}-${idx}`}
                 className={`rounded-lg border overflow-hidden ${
                   idx === 0
-                    ? 'bg-zinc-950/70 border-zinc-300 dark:border-zinc-700 shadow-lg'
-                    : 'bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/80'
+                    ? 'bg-white dark:bg-[#0F0F12] border-zinc-200 dark:border-zinc-700 shadow-sm dark:shadow-lg'
+                    : 'bg-white dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/80'
                 }`}
               >
                 {/* Question Header */}
@@ -614,7 +606,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800/80 text-zinc-950 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] shrink-0 mt-0.5">
                       Q
                     </span>
-                    <p className="text-xs sm:text-sm font-medium text-zinc-950 dark:text-zinc-100">
+                    <p className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                       {entry.question}
                     </p>
                   </div>
@@ -648,11 +640,11 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                 </div>
 
                 {/* Grounded Answer Body */}
-                <div className="p-4">{renderFormattedAnswer(entry.answer)}</div>
+                <div className="p-4 bg-white dark:bg-[#0F0F12]">{renderFormattedAnswer(entry.answer)}</div>
 
                 {/* Sources & Citations */}
                 {entry.citations.length > 0 && (
-                  <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#09090B] space-y-2">
+                  <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/80 dark:bg-[#0A0A0D] space-y-2">
                     <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
                       <BookOpen className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                       <span>Sources &amp; Citations ({entry.citations.length})</span>
@@ -661,7 +653,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                       {entry.citations.map((cit: AskCitationItem, cIdx: number) => (
                         <div
                           key={`${cit.chunk_id}-${cIdx}`}
-                          className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-800/90 flex items-center justify-between gap-2 text-xs font-mono"
+                          className="p-2.5 rounded-lg bg-white dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800/90 flex items-center justify-between gap-2 text-xs font-mono"
                         >
                           <div className="min-w-0 space-y-0.5">
                             <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-200 truncate">

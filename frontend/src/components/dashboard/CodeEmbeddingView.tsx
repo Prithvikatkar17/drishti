@@ -120,7 +120,7 @@ export const CodeEmbeddingView: React.FC<CodeEmbeddingViewProps> = ({
       </div>
 
       {/* Model & Cache Performance Metrics Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 bg-zinc-950/50 border-b border-zinc-200 dark:border-zinc-800 text-xs font-mono">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 bg-white dark:bg-zinc-950/50 border-b border-zinc-200 dark:border-zinc-800 text-xs font-mono">
         {/* Model Identifier */}
         <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800/60 flex flex-col justify-between">
           <span className="text-[10px] uppercase font-semibold text-zinc-600 dark:text-zinc-400 flex items-center gap-1">
@@ -338,7 +338,7 @@ export const CodeEmbeddingView: React.FC<CodeEmbeddingViewProps> = ({
                         <span>Vector Dimensions: 1 .. {emb.dimensions}</span>
                         <span>Showing first {sampleVec.length} components</span>
                       </div>
-                      <div className="bg-black/50 p-2 rounded border border-zinc-200 dark:border-zinc-800/80 font-mono text-xs text-emerald-300/90 overflow-x-auto whitespace-pre">
+                      <div className="bg-white dark:bg-black/50 p-2 rounded border border-zinc-200 dark:border-zinc-800/80 font-mono text-xs text-emerald-700 dark:text-emerald-300/90 overflow-x-auto whitespace-pre">
                         [
                         {sampleVec.map((v) => v.toFixed(6)).join(', ')}
                         , ... +{emb.dimensions - sampleVec.length} dimensions]

@@ -132,17 +132,17 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
 
   return (
     <section
-      className="bg-[#09090B] overflow-hidden animate-in fade-in duration-150"
+      className="bg-white dark:bg-[#09090B] overflow-hidden animate-in fade-in duration-150"
       aria-label="Source Code Viewer"
     >
       {/* Header bar */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-[#09090B]">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090B]">
         <div className="flex items-center gap-2.5">
-          <span className="p-1.5 rounded-lg bg-zinc-900 text-zinc-300">
+          <span className="p-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300">
             <FileCode className="w-4 h-4" />
           </span>
           <div>
-            <h3 className="text-xs sm:text-sm font-semibold text-zinc-100 font-sans">
+            <h3 className="text-xs sm:text-sm font-semibold text-zinc-950 dark:text-zinc-100 font-sans">
               Source Code Explorer
             </h3>
             <p className="text-[11px] text-zinc-500 font-mono">
@@ -185,7 +185,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       ) : (
         <div className="flex h-[600px]">
           {/* Left panel: file list */}
-          <aside className="w-56 shrink-0 border-r border-zinc-800 overflow-y-auto bg-[#09090B]">
+          <aside className="w-56 shrink-0 border-r border-zinc-200 dark:border-zinc-800 overflow-y-auto bg-zinc-50 dark:bg-[#09090B]">
             <div className="px-3 pt-3 pb-1 text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
               Source Files ({successFiles.length})
             </div>
@@ -203,8 +203,8 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                       }}
                       className={`w-full text-left px-3 py-2 flex items-center gap-2 text-xs font-mono transition-colors group ${
                         isActive
-                          ? 'bg-zinc-100 text-zinc-950/20 text-zinc-100 border-r-2 border-zinc-600'
-                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
+                          ? 'bg-zinc-200/70 dark:bg-zinc-800/80 text-zinc-950 dark:text-zinc-100 border-r-2 border-zinc-900 dark:border-zinc-400'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800/60'
                       }`}
                       title={f.path}
                       aria-current={isActive ? 'true' : undefined}
@@ -252,19 +252,19 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
             {selectedFile && selectedFile.content !== null ? (
               <>
                 {/* File meta bar */}
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800 bg-[#0F0F12] shrink-0">
+                <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#0F0F12] shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: langColour }}
                     />
-                    <span className="text-xs font-mono text-zinc-300 truncate">
+                    <span className="text-xs font-mono text-zinc-800 dark:text-zinc-300 truncate">
                       {selectedFile.path}
                     </span>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 text-[11px] font-mono text-zinc-500 ml-2">
                     {selectedFile.language && (
-                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">
+                      <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700">
                         {selectedFile.language}
                       </span>
                     )}
@@ -273,22 +273,22 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                     {onExplainFile && (
                       <button
                         onClick={() => onExplainFile(selectedFile.path)}
-                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900/70 text-amber-300 hover:text-amber-200 border border-amber-800/60 transition-colors"
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/70 hover:bg-amber-100 dark:hover:bg-amber-900/70 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 transition-colors"
                         title="Generate AI explanation for this file"
                       >
-                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>Explain File</span>
                       </button>
                     )}
                     <button
                       onClick={handleCopy}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border border-zinc-700 transition-colors"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-200 border border-zinc-200 dark:border-zinc-700 transition-colors"
                       title="Copy source code to clipboard"
                     >
                       {copied ? (
                         <>
-                          <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
-                          <span className="text-emerald-400">Copied</span>
+                          <CheckCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
                         </>
                       ) : (
                         <>
@@ -301,7 +301,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                 </div>
 
                 {/* Code content — plain monospace, line-by-line for highlighting */}
-                <div className="flex-1 overflow-auto bg-[#09090B] py-3">
+                <div className="flex-1 overflow-auto bg-[#FAFAFA] dark:bg-[#09090B] py-3">
                   <div className="min-w-max text-xs font-mono leading-relaxed">
                     {lines.map((lineText, i) => {
                       const lineNum = i + 1;
@@ -318,13 +318,15 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                           ref={isHighlightStart ? highlightStartRef : undefined}
                           className={`flex ${
                             isHighlighted
-                              ? 'bg-zinc-800/60 border-l-2 border-zinc-300'
-                              : 'hover:bg-zinc-900/40'
+                              ? 'bg-amber-100/60 dark:bg-zinc-800/60 border-l-2 border-zinc-900 dark:border-zinc-300'
+                              : 'hover:bg-zinc-100/80 dark:hover:bg-zinc-900/40'
                           }`}
                         >
                           <span
-                            className={`select-none text-right pr-4 pl-3 shrink-0 min-w-[3.25rem] border-r border-zinc-800/80 ${
-                              isHighlighted ? 'text-zinc-100 font-semibold' : 'text-zinc-600'
+                            className={`select-none text-right pr-4 pl-3 shrink-0 min-w-[3.25rem] border-r border-zinc-200 dark:border-zinc-800/80 ${
+                              isHighlighted
+                                ? 'text-zinc-950 dark:text-zinc-100 font-semibold'
+                                : 'text-zinc-400 dark:text-zinc-600'
                             }`}
                             aria-hidden="true"
                           >

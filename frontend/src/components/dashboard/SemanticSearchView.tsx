@@ -55,7 +55,6 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
   owner,
   repo,
   repoUrl,
-  onClose,
   onOpenVectorStore,
   onSelectFile,
 }) => {
@@ -190,28 +189,20 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
             </p>
           </div>
         </div>
-
-        <button
-          onClick={onClose}
-          className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
-          title="Close search panel"
-        >
-          <X className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Search Input Bar */}
       <div className="p-4 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950/40 space-y-3">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -tranzinc-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Search code semantics, e.g. 'JWT token verification' or 'def handle_error'..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-700/80 text-sm text-zinc-900 dark:text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/40 transition-all font-mono"
+              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700/80 text-sm text-zinc-900 dark:text-zinc-200 placeholder-zinc-400 dark:placeholder-zinc-500 focus:outline-none focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/40 transition-all font-mono"
               disabled={isLoading}
             />
             {query && (

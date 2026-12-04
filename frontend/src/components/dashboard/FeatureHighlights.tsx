@@ -15,38 +15,32 @@ export const FeatureHighlights: React.FC = () => {
     {
       icon: Code2,
       title: 'Tree-sitter AST & Dependencies',
-      description:
-        'Parses Python, TypeScript, JavaScript, Java, Go, Rust, C, and C++ into symbol tables and cycle-checked dependency graphs.',
+      description: '8 languages, symbols & dependency cycle checks.',
     },
     {
       icon: Layers,
       title: 'AST-Aware Code Chunking',
-      description:
-        'Splits source files along structural function and class boundaries with deterministic SHA-256 content fingerprints.',
+      description: 'Function & class chunks with SHA-256 hashes.',
     },
     {
       icon: Cpu,
       title: 'Local Jina 768-D Embeddings',
-      description:
-        'Generates unit L2-normalized vectors locally on CPU using jina-embeddings-v2-base-code with SQLite content-hash caching.',
+      description: '768-D local CPU vectors with SQLite caching.',
     },
     {
       icon: Database,
       title: 'Isolated FAISS Vector Storage',
-      description:
-        'Persists exact inner-product indexes (IndexIDMap2) synchronized 1:1 with SQLite WAL metadata and chunk source code.',
+      description: 'Per-repo FAISS IndexIDMap2 & SQLite metadata.',
     },
     {
       icon: SearchCode,
       title: 'Semantic Code Search',
-      description:
-        'Natural language and code similarity search with over-fetching filters for language, path substring, and min similarity.',
+      description: 'Cosine similarity with path & language filters.',
     },
     {
       icon: MessageSquareCode,
       title: 'Grounded RAG & Explanations',
-      description:
-        'Repository Q&A (/ask) with clickable line citations and targeted file or AST-symbol explanations (/explain) via Gemini.',
+      description: 'Grounded Q&A citations & symbol explanations.',
     },
   ];
 

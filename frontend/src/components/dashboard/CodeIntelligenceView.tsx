@@ -6,7 +6,6 @@ import {
   Boxes,
   GitGraph,
   Search,
-  X,
   AlertTriangle,
   CheckCircle,
   Layers,
@@ -29,7 +28,6 @@ interface CodeIntelligenceViewProps {
 
 export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
   data,
-  onClose,
   onSelectFile,
   onExplainSymbol,
 }) => {
@@ -118,14 +116,6 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
             AST declarations, symbol hierarchy, and cross-file import topology.
           </p>
         </div>
-
-        <button
-          onClick={onClose}
-          className="p-1 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors self-start"
-          aria-label="Close Code Intelligence view"
-        >
-          <X className="w-4 h-4" />
-        </button>
       </div>
 
       {/* Structured Metrics Summary */}
@@ -383,7 +373,7 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
                 </button>
 
                 {isExpanded && (
-                  <div className="border-t border-zinc-200 dark:border-zinc-800/60 p-3 bg-[#080B12] space-y-1.5">
+                  <div className="border-t border-zinc-200 dark:border-zinc-800/60 p-3 bg-zinc-50 dark:bg-[#080B12] space-y-1.5">
                     {nonImportSymbols.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                         {nonImportSymbols.map((sym, sidx) => (

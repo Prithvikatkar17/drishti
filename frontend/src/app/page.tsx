@@ -250,7 +250,7 @@ export default function Home() {
           {currentSection === 'dashboard' && (
             <>
               {!inspectedRepoData ? (
-                <div className="max-w-5xl mx-auto px-6 sm:px-10 py-10 space-y-12 w-full">
+                <div className="max-w-5xl mx-auto px-6 sm:px-10 py-7 space-y-8 w-full">
                   <RepoInputCard
                     onAnalyze={handleAnalyzeRepo}
                     inputRef={repoInputRef}
