@@ -1,11 +1,11 @@
 # DRISHTI (दृष्टि) — Technical Handoff & Codebase Audit
 
 **Project**: DRISHTI — See Beyond the Code  
-**Document**: Technical Handoff, Architecture Audit & Phase 5C Verification  
+**Document**: Technical Handoff & Architecture Audit (`v0.9.0`)  
 **Repository**: `https://github.com/Prithvikatkar17/drishti.git`  
 **Current Branch**: `main`  
-**Current Milestone Completed**: Phase 5C (Persistent Local Vector Storage via FAISS)  
-**Next Milestone**: Phase 5D (Semantic Code Search Engine)  
+**Current Milestone Completed**: Phases 1–7 (`v0.9.0` — Semantic Search, Grounded RAG Q&A, AI Code Explanations, Monochrome IDE Workspace + Light/Dark Theme & `⌘K` Command Palette)  
+**Test Suite**: `206 passed, 1 skipped` (`pytest`) | `tsc --noEmit`, `eslint`, and `next build` passing  
 
 ---
 
@@ -13,7 +13,7 @@
 
 DRISHTI is an AI-powered GitHub repository exploration and code intelligence platform. It ingests public GitHub repositories without requiring local cloning or code execution, deconstructs source code into concrete syntax trees (CST/AST) across 8 programming languages, extracts semantic code symbols, models cross-file dependencies and circular imports, partitions code into AST-bounded chunks, generates 768-dimensional normalized dense vector embeddings using a local transformer model (`jinaai/jina-embeddings-v2-base-code`), and stores these vectors in an isolated, persistent local FAISS index with synchronized SQLite metadata.
 
-This document serves as an exhaustive technical handoff verifying every implemented service against actual codebase files, documenting active API schemas, dependencies, test results, edge cases, and concrete implementation specifications for Phase 5D.
+This document serves as an exhaustive technical handoff verifying every implemented service against actual codebase files, active API schemas, dependencies, and test results for `v0.9.0` (Phases 1–7).
 
 ---
 
@@ -23,13 +23,16 @@ Every feature listed below has been verified against the physical source code on
 
 | Phase | Feature | Responsible Code Files | Implementation Verification |
 | :---: | :--- | :--- | :--- |
-| **Phase 1** | **Dashboard UI & Layout** | `frontend/src/app/page.tsx`<br>`frontend/src/components/layout/Header.tsx`<br>`frontend/src/components/layout/Sidebar.tsx`<br>`frontend/src/components/dashboard/WelcomeSection.tsx`<br>`frontend/src/components/dashboard/FeatureHighlights.tsx` | Dark developer-tool UI, responsive navigation, backend health badge, and recent project cards. Uses Tailwind CSS v4 and Lucide React icons. |
-| **Phase 2** | **GitHub Repository Inspection** | `backend/app/services/github_service.py`<br>`backend/app/models/repository.py`<br>`frontend/src/components/dashboard/RepoInputCard.tsx`<br>`frontend/src/components/dashboard/InspectedRepositoryCard.tsx` | Resolves standard URLs and shorthands (`owner/repo`), fetches metadata (stars, forks, description, license, default branch), and traverses full file trees recursively via GitHub Git Trees API (`GET /repos/{owner}/{repo}/git/trees/{sha}?recursive=1`). |
-| **Phase 3** | **Safe Source Code Extraction & File Viewer** | `backend/app/services/code_extraction_service.py`<br>`backend/app/services/file_filter_service.py`<br>`frontend/src/components/dashboard/CodeViewer.tsx` | Downloads base64 file blobs via GitHub Contents API and decodes them as UTF-8 text without executing code. Enforces boundaries: max 512 KB per file, max 50 files per request, binary detection, excluded directory filtering, and path traversal rejection (`..`). Syntax code viewer features line numbers and active file switching. |
+| **Phase 1** | **Dashboard UI & Layout** | `frontend/src/app/page.tsx`<br>`frontend/src/components/layout/Header.tsx`<br>`frontend/src/components/layout/Sidebar.tsx`<br>`frontend/src/components/common/CommandPaletteModal.tsx`<br>`frontend/src/components/dashboard/FeatureHighlights.tsx` | Monochrome IDE workspace with Light Mode default + Light/Dark toggle, global `⌘K` Command Palette, responsive navigation, live backend health badge, and recent project cards using Tailwind CSS v4 and Lucide React icons. |
+| **Phase 2** | **GitHub Repository Inspection** | `backend/app/services/github_service.py`<br>`backend/app/models/repository.py`<br>`frontend/src/components/dashboard/RepoInputCard.tsx`<br>`frontend/src/components/dashboard/InspectedRepositoryCard.tsx` | Resolves standard URLs and shorthands (`owner/repo`), fetches metadata (`language`, `stars`, `forks`, license, default branch), and traverses file trees recursively via GitHub Git Trees API, prioritizing core package source files when truncating large trees. |
+| **Phase 3** | **Safe Source Code Extraction & Integrated Viewer** | `backend/app/services/code_extraction_service.py`<br>`backend/app/services/file_filter_service.py`<br>`frontend/src/components/dashboard/InspectedRepositoryCard.tsx` | Concurrently downloads base64 file blobs (`asyncio.Semaphore(8)`) via GitHub Contents API and decodes them as UTF-8 text without executing code. Enforces boundaries: max 512 KB per file, binary detection, excluded directory filtering, and path traversal rejection (`..`). Integrated split-pane code viewer supports line-range highlighting and auto-scroll. |
 | **Phase 4** | **Tree-sitter AST Parsing & Code Intelligence** | `backend/app/services/ast_parser_service.py`<br>`backend/app/services/symbol_indexing_service.py`<br>`backend/app/services/dependency_analysis_service.py`<br>`frontend/src/components/dashboard/CodeIntelligenceView.tsx` | Native C Tree-sitter bindings for **8 languages** (Python, Java, JavaScript, TypeScript, C, C++, Go, Rust). Identifies classes, functions, methods, interfaces, structs, enums, imports, and exports with 1-indexed line spans. Resolves internal vs. external dependencies and detects circular import loops via DFS cycle detection. |
 | **Phase 5A**| **Intelligent AST Code Chunking** | `backend/app/services/code_chunking_service.py`<br>`frontend/src/components/dashboard/CodeChunkingView.tsx` | Partitions code along AST symbol boundaries into standalone chunks. Bounded by `MAX_CHUNK_LINES = 150` with fallback statement splitting for oversized symbols. Computes a deterministic 64-character SHA-256 `content_hash` per chunk. |
 | **Phase 5B**| **Local Code Embedding Generation** | `backend/app/services/embedding_service.py`<br>`backend/app/services/embedding_cache_service.py`<br>`frontend/src/components/dashboard/CodeEmbeddingView.tsx` | Local inference using `jinaai/jina-embeddings-v2-base-code`. Generates 768-D vectors with unit $L_2$ normalization ($\|\mathbf{v}\|_2 = 1.0$). Two-tier cache (in-memory + SQLite WAL database at `.cache/embeddings/embeddings.db`) keyed by `(model_name, content_hash)`. Lazy thread-safe singleton model initialization on CPU. |
-| **Phase 5C**| **Persistent Local Vector Storage** | `backend/app/services/vector_store_service.py`<br>`frontend/src/components/dashboard/VectorStoreView.tsx` | Indexes normalized vectors into FAISS `IndexIDMap2(IndexFlatIP)` for inner-product cosine similarity. Synchronizes 64-bit integer IDs with SQLite metadata at `.cache/vector_store/metadata.db`. Multi-repository isolation via separate index directories (`.cache/vector_store/indexes/<owner>__<repo>/index_<model>_<dim>.faiss`). Deduplication skips unchanged hashes and updates modified chunks. |
+| **Phase 5C**| **Persistent Local Vector Storage** | `backend/app/services/vector_store_service.py`<br>`frontend/src/components/dashboard/VectorStoreView.tsx` | Indexes normalized vectors into thread-safe (`RLock`) FAISS `IndexIDMap2(IndexFlatIP)` for inner-product cosine similarity. Synchronizes 64-bit integer IDs with SQLite metadata at `.cache/vector_store/metadata.db`. Supports incremental deduplication, stale chunk pruning, and `force_rebuild`. |
+| **Phase 5D**| **Semantic Code Search Engine** | `backend/app/services/vector_store_service.py`<br>`backend/app/services/embedding_service.py`<br>`frontend/src/components/dashboard/SemanticSearchView.tsx` | Single-query embedding (`embed_query`) + FAISS inner-product search (`POST /api/repositories/search`) with `min_similarity`, `language_filter`, `file_path_filter`, and jump-to-line navigation. |
+| **Phase 6**| **Grounded RAG Repository Q&A** | `backend/app/services/llm_service.py`<br>`frontend/src/components/dashboard/AskRepoView.tsx` | Grounded repository Q&A (`POST /api/repositories/ask`) via Gemini REST (`gemini-3.5-flash-lite` default) with clickable line-range citations and session history. |
+| **Phase 7**| **AI Code Explanations** | `backend/app/services/llm_service.py`<br>`frontend/src/components/dashboard/CodeExplanationModal.tsx` | Targeted file and AST-symbol explanations (`brief`, `detailed`, `beginner`) via `POST /api/repositories/explain` with retryable Gemini calls. |
 
 ---
 
@@ -44,22 +47,23 @@ drishti/
 │   │   │   └── repository.py                  # Pydantic schemas: inspect, AST, chunks, embed, vector-store
 │   │   ├── routes/
 │   │   │   ├── __init__.py
-│   │   │   └── repository.py                  # All 9 API route handlers (/api/repositories/*)
+│   │   │   └── repository.py                  # All 12 API route handlers (/api/repositories/*)
 │   │   ├── services/
 │   │   │   ├── __init__.py                     # Clean namespace exports of all backend services
 │   │   │   ├── ast_parser_service.py           # Tree-sitter multi-language parser & error recovery
 │   │   │   ├── code_chunking_service.py        # AST-aware chunking engine & SHA-256 hasher
-│   │   │   ├── code_extraction_service.py      # Safe GitHub base64 text extraction & limit guards
+│   │   │   ├── code_extraction_service.py      # Concurrent GitHub base64 text extraction & limit guards
 │   │   │   ├── dependency_analysis_service.py  # Import resolver & circular cycle DFS detector
 │   │   │   ├── embedding_cache_service.py      # Two-tier LRU + SQLite embedding cache
 │   │   │   ├── embedding_service.py            # Jina Code v2 model loader & normalized inference
-│   │   │   ├── file_filter_service.py          # Extension matcher & excluded directory filters
+│   │   │   ├── file_filter_service.py          # Extension matcher, priority tiering, & exclusion filters
 │   │   │   ├── github_service.py               # GitHub REST API client & URL parsing
+│   │   │   ├── llm_service.py                  # Gemini REST client for /ask and /explain
 │   │   │   ├── symbol_indexing_service.py      # AST symbol extractor (classes, functions, etc.)
-│   │   │   └── vector_store_service.py         # FAISS IndexIDMap2 indexer & SQLite metadata store
+│   │   │   └── vector_store_service.py         # Thread-safe FAISS IndexIDMap2 indexer & SQLite metadata store
 │   │   ├── config.py                          # Global application settings & environment bindings
 │   │   ├── main.py                            # FastAPI entry point & CORS configuration
-│   │   └── __init__.py                         # Version metadata (__version__ = "0.6.0")
+│   │   └── __init__.py                         # Version metadata (__version__ = "0.9.0")
 │   ├── scripts/
 │   │   ├── run_full_verification.py           # End-to-end real Jina model verification script
 │   │   └── verification_results.json          # Recorded performance & mathematical correctness metrics
@@ -308,90 +312,10 @@ Phase 5C is **100% complete and verified**:
 
 ---
 
-## 9. Exact Next Implementation Steps (Phase 5D: Semantic Code Search)
+## 9. Completed Phases 5D–7 Summary (`v0.9.0`)
 
-Phase 5D will add semantic vector retrieval over the stored FAISS indexes. The following steps provide the exact blueprint for Phase 5D:
-
-### Step 1: Implement `search_vectors` in `VectorStoreService`
-In `backend/app/services/vector_store_service.py`:
-```python
-def search_vectors(
-    self,
-    repo_owner: str,
-    repo_name: str,
-    query_vector: Sequence[float],
-    top_k: int = 10,
-    min_similarity: float = 0.0,
-    model_name: Optional[str] = None,
-    dim: Optional[int] = None,
-) -> List[Tuple[float, Dict[str, Any]]]:
-    """
-    1. Validates query vector (768-D, normalized, finite).
-    2. Retrieves FAISS index for (repo_owner, repo_name, model_name, dim).
-    3. Runs index.search(query_vec.reshape(1, -1), top_k) -> returns (distances, ids).
-    4. For each positive ID, queries SQLite metadata.db to retrieve full chunk metadata.
-    5. Filters by min_similarity threshold and returns list of (similarity_score, metadata).
-    """
-```
-
-### Step 2: Implement Single-Query Embedding in `EmbeddingService`
-In `backend/app/services/embedding_service.py`:
-```python
-async def embed_query(self, query_text: str) -> List[float]:
-    """
-    1. Trims query_text and handles empty string safely.
-    2. Encodes query_text with prefix if recommended by model (e.g. "Represent the code query: ").
-    3. Runs model.encode([query_text]) on CPU.
-    4. Normalizes vector via self.normalize_vector(vec).
-    5. Returns 768-D float list.
-    """
-```
-
-### Step 3: Define Pydantic Models for Search
-In `backend/app/models/repository.py`:
-```python
-class SearchRepoRequest(BaseModel):
-    url: str                           # Repository URL
-    query: str                         # Natural language or code snippet query
-    top_k: int = Field(10, ge=1, le=50) # Number of results
-    min_similarity: float = Field(0.3, ge=0.0, le=1.0)
-    file_path_filter: Optional[str] = None
-    language_filter: Optional[str] = None
-
-class SearchResultItem(BaseModel):
-    chunk_id: str
-    file_path: str
-    language: str
-    chunk_type: str
-    symbol_name: Optional[str]
-    start_line: int
-    end_line: int
-    similarity_score: float            # Cosine similarity score [0.0 - 1.0]
-    content_hash: str
-
-class SearchRepoResponse(BaseModel):
-    owner: str
-    repo: str
-    query: str
-    total_results: int
-    processing_time_ms: float
-    results: List[SearchResultItem]
-```
-
-### Step 4: Add FastAPI Endpoint `POST /api/repositories/search`
-In `backend/app/routes/repository.py`:
-* Accepts `payload: SearchRepoRequest`.
-* Parses `owner`, `repo` from `payload.url`.
-* Generates query embedding via `embedding_service.embed_query(payload.query)`.
-* Searches FAISS index via `vector_store_service.search_vectors(...)`.
-* Returns `SearchRepoResponse` sorted by descending similarity score.
-
-### Step 5: Frontend Search Interface
-In `frontend/src/components/dashboard/`:
-* Create `SemanticSearchView.tsx` (Search bar, similarity threshold slider, top-k selector, results card list with syntax highlighting and direct jump to `CodeViewer.tsx`).
-* Add a **Semantic Search** tab or action button in `InspectedRepositoryCard.tsx`.
-
-### Step 6: Pytest & E2E Validation
-* Create `backend/tests/test_search.py` and `backend/tests/test_routes_search.py`.
-* Verify exact match retrieval: searching exact function docstring retrieves that function as result rank #1.
-* Verify threshold filtering and top-$k$ bounds.
+Phases 5D (Semantic Code Search), 6 (Grounded RAG Q&A), and 7 (AI Code Explanations) are now implemented and verified alongside the monochrome IDE workspace (`Next.js 16.5.0`, Light Mode default + Light/Dark toggle, and `⌘K` Command Palette):
+- `POST /api/repositories/search` (`SearchRepoRequest` / `SearchRepoResponse`) + `SemanticSearchView.tsx`
+- `POST /api/repositories/ask` (`AskRepoRequest` / `AskRepoResponse`) + `AskRepoView.tsx`
+- `POST /api/repositories/explain` (`ExplainCodeRequest` / `ExplainCodeResponse`) + `CodeExplanationModal.tsx`
+- Full backend suite: **206 passed, 1 skipped** (`pytest -v`).

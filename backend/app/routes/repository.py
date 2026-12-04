@@ -48,6 +48,7 @@ from app.services.llm_service import (
 )
 from app.services.code_extraction_service import (
     CodeExtractionService,
+    ExtractedFile,
     ExtractionStatus,
 )
 from app.services.dependency_analysis_service import DependencyAnalysisService
@@ -63,6 +64,119 @@ from app.services.github_service import (
 from app.services.symbol_indexing_service import SymbolIndexingService
 
 router = APIRouter(prefix="/api/repositories", tags=["Repositories"])
+
+
+async def _inspect_and_extract_repo(
+    url: str,
+    ref: Optional[str],
+    file_paths: Optional[list[str]],
+    stage_label: str = "analysis",
+) -> tuple[str, str, str, list[str], list[ExtractedFile]]:
+    """
+    Shared helper to parse a GitHub repository URL, inspect its tree,
+    prioritize core source files when file_paths is omitted, and extract files.
+    """
+    github_service = GitHubService()
+    extraction_service = CodeExtractionService()
+    filter_service = FileFilterService()
+
+    try:
+        owner, repo = GitHubService.parse_repo_url(url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+
+    try:
+        metadata, structure, _ = await github_service.inspect_repository(url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except RepositoryNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except RepositoryAccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except RateLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    except GitHubAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+
+    resolved_ref = ref or metadata.default_branch or "HEAD"
+    all_repo_paths = [item.path for item in structure.items if item.type == "blob"]
+
+    if file_paths:
+        target_paths = file_paths
+    else:
+        target_paths = filter_service.select_priority_source_files(
+            all_repo_paths,
+            repo_name=repo,
+            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
+        )
+
+    try:
+        extracted_files = await extraction_service.extract_files(
+            owner=owner,
+            repo=repo,
+            file_paths=target_paths,
+            ref=resolved_ref,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Source extraction failed during {stage_label}: {str(exc)}",
+        )
+
+    return owner, repo, resolved_ref, all_repo_paths, extracted_files
+
+
+async def _extract_and_chunk_repo(
+    url: str,
+    ref: Optional[str],
+    file_paths: Optional[list[str]],
+    stage_label: str = "chunking",
+) -> tuple[str, str, str, int, list[CodeChunk]]:
+    """
+    Shared helper to inspect, extract, parse AST, and chunk repository source files.
+    """
+    parser_service = ASTParserService()
+    symbol_service = SymbolIndexingService()
+    chunking_service = CodeChunkingService()
+    filter_service = FileFilterService()
+
+    owner, repo, resolved_ref, _, extracted_files = await _inspect_and_extract_repo(
+        url=url,
+        ref=ref,
+        file_paths=file_paths,
+        stage_label=stage_label,
+    )
+
+    all_chunks: List[CodeChunk] = []
+    analyzed_count = 0
+
+    for ef in extracted_files:
+        if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
+            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
+            parse_res = parser_service.parse_source(
+                source_code=ef.content,
+                language=lang,
+                file_path=ef.path,
+            )
+            fs = symbol_service.extract_symbols(parse_res, ef.path)
+            file_chunks = chunking_service.chunk_file(
+                file_path=ef.path,
+                source_code=ef.content,
+                language=lang,
+                parse_result=parse_res,
+                file_symbols=fs,
+                repo_owner=owner,
+                repo_name=repo,
+                repo_ref=resolved_ref,
+            )
+            all_chunks.extend(file_chunks)
+            analyzed_count += 1
+
+            if len(all_chunks) >= settings.MAX_TOTAL_CHUNKS:
+                all_chunks = all_chunks[: settings.MAX_TOTAL_CHUNKS]
+                break
+
+    return owner, repo, resolved_ref, analyzed_count, all_chunks
 
 
 @router.post(
@@ -269,60 +383,17 @@ async def analyze_repository(payload: AnalyzeRepoRequest):
     (classes, functions, methods, interfaces, structs, enums, imports, exports),
     and computes the cross-file dependency graph and circular dependencies.
     """
-    github_service = GitHubService()
-    extraction_service = CodeExtractionService()
     parser_service = ASTParserService()
     symbol_service = SymbolIndexingService()
     dependency_service = DependencyAnalysisService()
     filter_service = FileFilterService()
 
-    # 1. Parse and validate URL
-    try:
-        owner, repo = GitHubService.parse_repo_url(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-
-    # 2. Inspect repository metadata & structure
-    try:
-        metadata, structure, _ = await github_service.inspect_repository(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except RepositoryNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    except RepositoryAccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    except RateLimitExceededError as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    except GitHubAPIError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
-
-    ref = payload.ref or metadata.default_branch or "HEAD"
-    all_repo_paths = [item.path for item in structure.items if item.type == "blob"]
-
-    # 3. Determine target file paths
-    if payload.file_paths:
-        target_paths = payload.file_paths
-    else:
-        blob_paths = [item.path for item in structure.items if item.type == "blob"]
-        target_paths = filter_service.select_priority_source_files(
-            blob_paths,
-            repo_name=repo,
-            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
-        )
-
-    # 4. Safe source code extraction
-    try:
-        extracted_files = await extraction_service.extract_files(
-            owner=owner,
-            repo=repo,
-            file_paths=target_paths,
-            ref=ref,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Source extraction failed during analysis: {str(exc)}",
-        )
+    owner, repo, ref, all_repo_paths, extracted_files = await _inspect_and_extract_repo(
+        url=payload.url,
+        ref=payload.ref,
+        file_paths=payload.file_paths,
+        stage_label="analysis",
+    )
 
     # 5. AST Parsing & Symbol Indexing
     file_symbols_list = []
@@ -388,91 +459,16 @@ async def chunk_repository(payload: ChunkRepoRequest):
     methods, classes/structs (with deduplication), interfaces, enums, import blocks,
     and file fallbacks with deterministic chunk IDs and SHA-256 content hashes.
     """
-    github_service = GitHubService()
-    extraction_service = CodeExtractionService()
-    parser_service = ASTParserService()
-    symbol_service = SymbolIndexingService()
     chunking_service = CodeChunkingService()
-    filter_service = FileFilterService()
 
-    # 1. Parse and validate repository URL
-    try:
-        owner, repo = GitHubService.parse_repo_url(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    owner, repo, ref, analyzed_count, all_chunks = await _extract_and_chunk_repo(
+        url=payload.url,
+        ref=payload.ref,
+        file_paths=payload.file_paths,
+        stage_label="chunking",
+    )
 
-    # 2. Inspect repository metadata and structure
-    try:
-        metadata, structure, _ = await github_service.inspect_repository(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except RepositoryNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    except RepositoryAccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    except RateLimitExceededError as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    except GitHubAPIError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
-
-    ref = payload.ref or metadata.default_branch or "HEAD"
-
-    # 3. Determine target file paths
-    if payload.file_paths:
-        target_paths = payload.file_paths
-    else:
-        blob_paths = [item.path for item in structure.items if item.type == "blob"]
-        target_paths = filter_service.select_priority_source_files(
-            blob_paths,
-            repo_name=repo,
-            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
-        )
-
-    # 4. Safe source code extraction
-    try:
-        extracted_files = await extraction_service.extract_files(
-            owner=owner,
-            repo=repo,
-            file_paths=target_paths,
-            ref=ref,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Source extraction failed during chunking: {str(exc)}",
-        )
-
-    # 5. AST-Aware Code Chunking
-    all_chunks: List[CodeChunk] = []
-    analyzed_count = 0
-
-    for ef in extracted_files:
-        if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
-            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
-            parse_res = parser_service.parse_source(
-                source_code=ef.content,
-                language=lang,
-                file_path=ef.path,
-            )
-            fs = symbol_service.extract_symbols(parse_res, ef.path)
-            file_chunks = chunking_service.chunk_file(
-                file_path=ef.path,
-                source_code=ef.content,
-                language=lang,
-                parse_result=parse_res,
-                file_symbols=fs,
-                repo_owner=owner,
-                repo_name=repo,
-                repo_ref=ref,
-            )
-            all_chunks.extend(file_chunks)
-            analyzed_count += 1
-
-            if len(all_chunks) >= settings.MAX_TOTAL_CHUNKS:
-                all_chunks = all_chunks[: settings.MAX_TOTAL_CHUNKS]
-                break
-
-    # 6. Aggregate summary metrics
+    # Aggregate summary metrics
     summary = chunking_service.summarize_chunks(all_chunks)
 
     return ChunkRepoResponse(
@@ -509,90 +505,16 @@ async def embed_repository(payload: EmbedRepoRequest):
     chunks them with AST intelligence, and computes local 768-dimensional embeddings
     using jinaai/jina-embeddings-v2-base-code with cache lookup by content hash.
     """
-    github_service = GitHubService()
-    extraction_service = CodeExtractionService()
-    parser_service = ASTParserService()
-    symbol_service = SymbolIndexingService()
-    chunking_service = CodeChunkingService()
-    filter_service = FileFilterService()
     embedding_service = EmbeddingService()
 
-    # 1. Parse and validate repository URL
-    try:
-        owner, repo = GitHubService.parse_repo_url(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    owner, repo, ref, _, all_chunks = await _extract_and_chunk_repo(
+        url=payload.url,
+        ref=payload.ref,
+        file_paths=payload.file_paths,
+        stage_label="embedding",
+    )
 
-    # 2. Inspect repository metadata and structure
-    try:
-        metadata, structure, _ = await github_service.inspect_repository(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except RepositoryNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    except RepositoryAccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    except RateLimitExceededError as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    except GitHubAPIError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
-
-    ref = payload.ref or metadata.default_branch or "HEAD"
-
-    # 3. Determine target file paths
-    if payload.file_paths:
-        target_paths = payload.file_paths
-    else:
-        blob_paths = [item.path for item in structure.items if item.type == "blob"]
-        target_paths = filter_service.select_priority_source_files(
-            blob_paths,
-            repo_name=repo,
-            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
-        )
-
-    # 4. Safe source code extraction
-    try:
-        extracted_files = await extraction_service.extract_files(
-            owner=owner,
-            repo=repo,
-            file_paths=target_paths,
-            ref=ref,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Source extraction failed during embedding: {str(exc)}",
-        )
-
-    # 5. AST-Aware Code Chunking
-    all_chunks: List[CodeChunk] = []
-
-    for ef in extracted_files:
-        if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
-            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
-            parse_res = parser_service.parse_source(
-                source_code=ef.content,
-                language=lang,
-                file_path=ef.path,
-            )
-            fs = symbol_service.extract_symbols(parse_res, ef.path)
-            file_chunks = chunking_service.chunk_file(
-                file_path=ef.path,
-                source_code=ef.content,
-                language=lang,
-                parse_result=parse_res,
-                file_symbols=fs,
-                repo_owner=owner,
-                repo_name=repo,
-                repo_ref=ref,
-            )
-            all_chunks.extend(file_chunks)
-
-            if len(all_chunks) >= settings.MAX_TOTAL_CHUNKS:
-                all_chunks = all_chunks[: settings.MAX_TOTAL_CHUNKS]
-                break
-
-    # 6. Generate Embeddings
+    # Generate Embeddings
     try:
         embeddings, stats = await embedding_service.embed_chunks(all_chunks)
     except ModelLoadingError as exc:
@@ -640,91 +562,17 @@ async def store_repository_vectors(payload: StoreVectorsRequest):
     5. Records comprehensive chunk metadata in SQLite.
     6. Returns insertion, update, and skipping statistics without leaking raw vector arrays.
     """
-    github_service = GitHubService()
-    extraction_service = CodeExtractionService()
-    parser_service = ASTParserService()
-    symbol_service = SymbolIndexingService()
-    chunking_service = CodeChunkingService()
     embedding_service = EmbeddingService()
     vector_store_service = VectorStoreService()
-    filter_service = FileFilterService()
 
-    # 1. Parse repository URL
-    try:
-        owner, repo = GitHubService.parse_repo_url(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    owner, repo, ref, _, all_chunks = await _extract_and_chunk_repo(
+        url=payload.url,
+        ref=payload.ref,
+        file_paths=payload.file_paths,
+        stage_label="vector storage",
+    )
 
-    # 2. Inspect metadata & structure
-    try:
-        metadata, structure, _ = await github_service.inspect_repository(payload.url)
-    except InvalidRepositoryURLError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except RepositoryNotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
-    except RepositoryAccessDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
-    except RateLimitExceededError as exc:
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
-    except GitHubAPIError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
-
-    ref = payload.ref or metadata.default_branch or "HEAD"
-
-    # 3. Determine target file paths
-    if payload.file_paths:
-        target_paths = payload.file_paths
-    else:
-        blob_paths = [item.path for item in structure.items if item.type == "blob"]
-        target_paths = filter_service.select_priority_source_files(
-            blob_paths,
-            repo_name=repo,
-            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
-        )
-
-    # 4. Extract source files
-    try:
-        extracted_files = await extraction_service.extract_files(
-            owner=owner,
-            repo=repo,
-            file_paths=target_paths,
-            ref=ref,
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Source extraction failed during vector storage: {str(exc)}",
-        )
-
-    # 5. AST-Aware Code Chunking
-    all_chunks: List[CodeChunk] = []
-
-    for ef in extracted_files:
-        if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
-            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
-            parse_res = parser_service.parse_source(
-                source_code=ef.content,
-                language=lang,
-                file_path=ef.path,
-            )
-            fs = symbol_service.extract_symbols(parse_res, ef.path)
-            file_chunks = chunking_service.chunk_file(
-                file_path=ef.path,
-                source_code=ef.content,
-                language=lang,
-                parse_result=parse_res,
-                file_symbols=fs,
-                repo_owner=owner,
-                repo_name=repo,
-                repo_ref=ref,
-            )
-            all_chunks.extend(file_chunks)
-
-            if len(all_chunks) >= settings.MAX_TOTAL_CHUNKS:
-                all_chunks = all_chunks[: settings.MAX_TOTAL_CHUNKS]
-                break
-
-    # 6. Generate embeddings
+    # Generate embeddings
     try:
         embeddings, emb_stats = await embedding_service.embed_chunks(all_chunks)
     except ModelLoadingError as exc:

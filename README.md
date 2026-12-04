@@ -19,7 +19,7 @@ Understanding large, complex, or unfamiliar codebases is one of the most persist
 
 ## 2. Key Features
 
-### Implemented Features (Phases 1–5C)
+### Implemented Features (Phases 1–7)
 
 * **GitHub Repository Inspection (Phase 2)**
   * Resolves public GitHub repository URLs and shorthands (`owner/repo`).
@@ -56,9 +56,19 @@ Understanding large, complex, or unfamiliar codebases is one of the most persist
   * Strict 1:1 synchronization between FAISS 64-bit integer IDs and SQLite metadata records.
   * Smart deduplication: skips unchanged chunks, updates modified vectors, and inserts new chunks automatically.
 
+* **Semantic Code Search (Phase 5D)**
+  * Natural language and code similarity search over per-repository FAISS indexes via `POST /api/repositories/search`.
+  * Over-fetching filters for `language_filter`, `file_path_filter`, `min_similarity`, and `top_k`, returning matched code snippets with line ranges.
+
+* **Repository Q&A — Grounded RAG (Phase 6)**
+  * Grounded architectural Q&A via `POST /api/repositories/ask` backed by Gemini (`LLMService`), returning formatted answers and clickable line-range citations.
+
+* **AI Code Explanations (Phase 7)**
+  * File-level and AST-symbol explanations (`brief`, `detailed`, `beginner`) via `POST /api/repositories/explain` with `CodeExplanationModal`.
+
 * **Developer Dashboard & Visual Explorer (Phases 1 & UI Refinements)**
   * Built with Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS v4.
-  * Dark developer-tool aesthetics: repository topology tree, source code viewer with line numbers, interactive symbol tables, circular dependency alerts, chunk inspector, embedding modal, and FAISS vector storage dashboard.
+  * Monochrome Linear/Cursor-inspired IDE workspace with Light Mode default + Light/Dark toggle, global `⌘K` Command Palette (`CommandPaletteModal`), integrated split-pane code viewer with line-range auto-scroll, interactive symbol tables, circular dependency alerts, semantic search, grounded Q&A, and AI code explanations.
 
 ---
 
@@ -125,13 +135,15 @@ GitHub Repository URL
 
 ```mermaid
 flowchart TD
-    subgraph Client["Frontend Client (Next.js 16 / React 19)"]
-        UI["Dashboard & Repo Explorer"]
-        Viewer["Code Viewer"]
+    subgraph Client["Frontend Client (Next.js 16.5 / React 19)"]
+        UI["Monochrome IDE Workspace & ⌘K Palette"]
         IntelView["AST & Dependency View"]
         ChunkView["Chunk Inspector"]
         EmbView["Embedding Inspector"]
         VectorView["FAISS Vector Store View"]
+        SearchView["SemanticSearchView"]
+        AskView["AskRepoView"]
+        ExplainModal["CodeExplanationModal"]
     end
 
     subgraph Backend["Backend Engine (FastAPI / Python 3.10+)"]
@@ -146,6 +158,7 @@ flowchart TD
         EmbService["EmbeddingService (Jina v2 Base Code)"]
         EmbCache["EmbeddingCacheService"]
         VecStore["VectorStoreService (FAISS CPU)"]
+        LLMService["LLMService (Gemini REST)"]
     end
 
     subgraph Storage["Persistent Local Storage (.cache/)"]
@@ -157,14 +170,17 @@ flowchart TD
     subgraph External["External Services"]
         GitHub["GitHub REST API (Trees & Contents)"]
         HuggingFace["Hugging Face Hub (Model Weights)"]
+        Gemini["Google Gemini API"]
     end
 
     UI -->|HTTP Requests| API
-    Viewer --> UI
     IntelView --> UI
     ChunkView --> UI
     EmbView --> UI
     VectorView --> UI
+    SearchView --> UI
+    AskView --> UI
+    ExplainModal --> UI
 
     API --> GHService
     GHService -->|HTTPS| GitHub
@@ -189,6 +205,10 @@ flowchart TD
     VecStore <--> MetaDB
     VecStore <--> FaissIdx
     VecStore --> EmbService
+
+    API --> LLMService
+    LLMService -->|HTTPS| Gemini
+    LLMService --> VecStore
 ```
 
 ---
@@ -198,7 +218,7 @@ flowchart TD
 ### Frontend
 | Component | Technology | Description |
 | :--- | :--- | :--- |
-| **Framework** | Next.js 16.4.3 | App Router, Turbopack, Server Components |
+| **Framework** | Next.js 16.5.0 | App Router, Turbopack, Server Components |
 | **UI Library** | React 19.3.0 | Modern declarative client components |
 | **Styling** | Tailwind CSS v4 | High-performance atomic utility styling |
 | **Icons** | Lucide React | Developer-focused iconography |
@@ -457,9 +477,9 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
       "full_name": "pallets/click",
       "owner": "pallets",
       "description": "Python composable command line interface toolkit",
-      "primary_language": "Python",
-      "stars_count": 16200,
-      "forks_count": 1400,
+      "language": "Python",
+      "stars": 16200,
+      "forks": 1400,
       "default_branch": "main",
       "html_url": "https://github.com/pallets/click"
     },
@@ -468,7 +488,7 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
         {"path": "src/click/core.py", "type": "blob", "size": 95420},
         {"path": "src/click/testing.py", "type": "blob", "size": 14200}
       ],
-      "total_items": 142,
+      "total_files": 142,
       "truncated": false
     }
   }
@@ -514,8 +534,11 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
       }
     ],
     "dependency_graph": {
-      "nodes": ["src/click/exceptions.py"],
-      "edges": [],
+      "total_files": 1,
+      "total_edges": 0,
+      "internal_dependencies": 0,
+      "external_dependencies": 0,
+      "dependencies": [],
       "circular_dependencies": []
     }
   }
