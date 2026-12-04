@@ -5,6 +5,7 @@ import pytest
 import httpx
 from unittest.mock import AsyncMock, patch
 
+from app.config import settings
 from app.services.llm_service import (
     LLMService,
     LLMNotConfiguredError,
@@ -54,7 +55,8 @@ def test_build_context_formatting_and_truncation():
 
 
 @pytest.mark.asyncio
-async def test_llm_service_missing_api_key_raises_error():
+async def test_llm_service_missing_api_key_raises_error(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
     service = LLMService(api_key=None)
     with pytest.raises(LLMNotConfiguredError, match="Gemini API key is not configured"):
         await service.generate_answer(
@@ -200,7 +202,8 @@ async def test_llm_service_retry_transient_503_success():
 
 
 @pytest.mark.asyncio
-async def test_explain_code_missing_api_key_raises_error():
+async def test_explain_code_missing_api_key_raises_error(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
     service = LLMService(api_key="")
     with pytest.raises(LLMNotConfiguredError, match="Gemini API key is not configured"):
         await service.explain_code(

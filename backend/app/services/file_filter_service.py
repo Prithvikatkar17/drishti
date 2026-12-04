@@ -164,6 +164,19 @@ EXCLUDED_DIRECTORY_NAMES: Set[str] = {
     "site-packages", "egg-info",
 }
 
+PRIORITY_TOP_DIRS: Set[str] = {
+    "src", "app", "lib", "pkg", "crates", "internal", "core", "server",
+}
+
+PRIORITY_ROOT_ENTRYPOINTS: Set[str] = {
+    "main.py", "index.ts", "app.py", "lib.rs", "mod.rs",
+}
+
+LOW_PRIORITY_DIR_SEGMENTS: Set[str] = {
+    "docs", "doc", "examples", "example", "tutorials", "tutorial",
+    "tests", "test", "__tests__", "benchmarks", "bench", "scripts",
+}
+
 
 @dataclass
 class FileClassification:
@@ -278,3 +291,35 @@ class FileFilterService:
         supported source-code files eligible for extraction.
         """
         return [p for p in paths if self.is_source_file(p)]
+
+    def select_priority_source_files(
+        self,
+        paths: list[str],
+        repo_name: str,
+        limit: int,
+    ) -> list[str]:
+        """
+        Filter to extractable source files and sort by priority tier so core
+        library/application code is selected before docs, examples, or tests.
+        """
+        repo_key = repo_name.lower().strip()
+        candidates = [p for p in paths if self.is_source_file(p)]
+
+        def _priority_tier(path: str) -> int:
+            segments = [s.lower() for s in path.replace("\\", "/").split("/") if s]
+            dirs = segments[:-1]
+            filename = segments[-1] if segments else ""
+
+            if any(seg in LOW_PRIORITY_DIR_SEGMENTS for seg in dirs):
+                return 2
+
+            if dirs and (dirs[0] == repo_key or dirs[0] in PRIORITY_TOP_DIRS):
+                return 0
+
+            if not dirs and filename in PRIORITY_ROOT_ENTRYPOINTS:
+                return 0
+
+            return 1
+
+        candidates.sort(key=_priority_tier)
+        return candidates[:limit]

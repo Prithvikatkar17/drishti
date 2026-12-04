@@ -253,3 +253,30 @@ class TestHelpers:
         ]
         result = svc.filter_source_paths(paths)
         assert result == ["src/main.py", "lib/utils.go"]
+
+    def test_select_priority_source_files_prioritizes_core_over_docs_and_tests(self, svc):
+        paths = [
+            "docs/en/docs/js/custom.js",
+            "docs/en/docs/tutorial/first_steps.py",
+            "tests/test_main.py",
+            "scripts/lint.py",
+            "setup_helper.py",
+            "fastapi/applications.py",
+            "fastapi/routing.py",
+            "assets/logo.png",
+        ]
+        result = svc.select_priority_source_files(paths, repo_name="fastapi", limit=5)
+        assert result[:2] == ["fastapi/applications.py", "fastapi/routing.py"]
+        assert result[2] == "setup_helper.py"
+        assert "docs/en/docs/js/custom.js" in result[3:] or "tests/test_main.py" in result[3:]
+        assert "assets/logo.png" not in result
+
+    def test_select_priority_source_files_respects_limit(self, svc):
+        paths = [
+            "docs/en/docs/js/custom.js",
+            "tests/test_main.py",
+            "fastapi/applications.py",
+            "fastapi/routing.py",
+        ]
+        result = svc.select_priority_source_files(paths, repo_name="fastapi", limit=2)
+        assert result == ["fastapi/applications.py", "fastapi/routing.py"]

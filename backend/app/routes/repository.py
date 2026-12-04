@@ -183,16 +183,14 @@ async def extract_repository_files(payload: FilesRequest):
         if not ref:
             ref = metadata.default_branch
 
-        # Filter tree items to extractable source files only
+        # Filter and prioritize core source files over docs/tests
         filter_service = FileFilterService()
-        candidate_paths = [
-            item.path
-            for item in structure.items
-            if item.type == "blob"
-            and filter_service.is_source_file(item.path)
-        ]
-        # Respect the extraction limit
-        file_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+        blob_paths = [item.path for item in structure.items if item.type == "blob"]
+        file_paths = filter_service.select_priority_source_files(
+            blob_paths,
+            repo_name=repo,
+            limit=settings.MAX_FILES_PER_EXTRACTION,
+        )
     else:
         file_paths = payload.file_paths
         if not ref:
@@ -305,12 +303,12 @@ async def analyze_repository(payload: AnalyzeRepoRequest):
     if payload.file_paths:
         target_paths = payload.file_paths
     else:
-        candidate_paths = [
-            item.path
-            for item in structure.items
-            if item.type == "blob" and filter_service.is_source_file(item.path)
-        ]
-        target_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+        blob_paths = [item.path for item in structure.items if item.type == "blob"]
+        target_paths = filter_service.select_priority_source_files(
+            blob_paths,
+            repo_name=repo,
+            limit=settings.MAX_FILES_PER_EXTRACTION,
+        )
 
     # 4. Safe source code extraction
     try:
@@ -423,12 +421,12 @@ async def chunk_repository(payload: ChunkRepoRequest):
     if payload.file_paths:
         target_paths = payload.file_paths
     else:
-        candidate_paths = [
-            item.path
-            for item in structure.items
-            if item.type == "blob" and filter_service.is_source_file(item.path)
-        ]
-        target_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+        blob_paths = [item.path for item in structure.items if item.type == "blob"]
+        target_paths = filter_service.select_priority_source_files(
+            blob_paths,
+            repo_name=repo,
+            limit=settings.MAX_FILES_PER_EXTRACTION,
+        )
 
     # 4. Safe source code extraction
     try:
@@ -545,12 +543,12 @@ async def embed_repository(payload: EmbedRepoRequest):
     if payload.file_paths:
         target_paths = payload.file_paths
     else:
-        candidate_paths = [
-            item.path
-            for item in structure.items
-            if item.type == "blob" and filter_service.is_source_file(item.path)
-        ]
-        target_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+        blob_paths = [item.path for item in structure.items if item.type == "blob"]
+        target_paths = filter_service.select_priority_source_files(
+            blob_paths,
+            repo_name=repo,
+            limit=settings.MAX_FILES_PER_EXTRACTION,
+        )
 
     # 4. Safe source code extraction
     try:
@@ -677,12 +675,12 @@ async def store_repository_vectors(payload: StoreVectorsRequest):
     if payload.file_paths:
         target_paths = payload.file_paths
     else:
-        candidate_paths = [
-            item.path
-            for item in structure.items
-            if item.type == "blob" and filter_service.is_source_file(item.path)
-        ]
-        target_paths = candidate_paths[: settings.MAX_FILES_PER_EXTRACTION]
+        blob_paths = [item.path for item in structure.items if item.type == "blob"]
+        target_paths = filter_service.select_priority_source_files(
+            blob_paths,
+            repo_name=repo,
+            limit=settings.MAX_FILES_PER_EXTRACTION,
+        )
 
     # 4. Extract source files
     try:
@@ -740,8 +738,12 @@ async def store_repository_vectors(payload: StoreVectorsRequest):
             detail=f"Embedding generation error: {str(exc)}",
         )
 
-    # 7. Store in FAISS and SQLite
+    # 7. Clear stale repository vectors and store the new batch in FAISS + SQLite
     try:
+        vector_store_service.delete_repository_vectors(
+            repo_owner=owner,
+            repo_name=repo,
+        )
         store_stats = await vector_store_service.store_vectors(
             repo_owner=owner,
             repo_name=repo,
