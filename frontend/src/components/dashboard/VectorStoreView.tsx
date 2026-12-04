@@ -140,7 +140,7 @@ export const VectorStoreView: React.FC<VectorStoreViewProps> = ({
   );
 
   return (
-    <div className="rounded-xl bg-slate-900 border border-slate-800 shadow-xl overflow-hidden flex flex-col my-4 animate-in fade-in duration-200">
+    <div className="bg-slate-900/50 overflow-hidden flex flex-col animate-in fade-in duration-150">
       {/* Header */}
       <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
         <div className="flex items-center gap-2.5">

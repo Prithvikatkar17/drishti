@@ -28,7 +28,7 @@ interface SemanticSearchViewProps {
   repoUrl: string;
   onClose: () => void;
   onOpenVectorStore?: () => void;
-  onSelectFile?: (filePath: string) => void;
+  onSelectFile?: (filePath: string, lineRange?: { start: number; end: number }) => void;
 }
 
 const EXAMPLE_QUERIES = [
@@ -175,7 +175,7 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
   };
 
   return (
-    <div className="rounded-xl bg-slate-900 border border-slate-800 shadow-xl overflow-hidden flex flex-col my-4 animate-in fade-in duration-150">
+    <div className="bg-slate-900/50 overflow-hidden flex flex-col animate-in fade-in duration-150">
       {/* Header */}
       <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
         <div className="flex items-center gap-2.5">
@@ -507,7 +507,12 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
                         {/* View File Button */}
                         {onSelectFile && (
                           <button
-                            onClick={() => onSelectFile(item.file_path)}
+                            onClick={() =>
+                              onSelectFile(item.file_path, {
+                                start: item.start_line,
+                                end: item.end_line,
+                              })
+                            }
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs font-mono transition-colors"
                             title={`Open ${item.file_path} in Code Viewer`}
                           >

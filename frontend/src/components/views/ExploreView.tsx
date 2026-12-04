@@ -67,6 +67,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
         </div>
 
         <InspectedRepositoryCard
+          key={inspectedRepoData.metadata.full_name}
           data={inspectedRepoData}
           onClear={onClearInspected}
         />

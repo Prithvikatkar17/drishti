@@ -247,6 +247,7 @@ export default function Home() {
               {inspectedRepoData && (
                 <div ref={inspectedSectionRef} className="scroll-mt-20">
                   <InspectedRepositoryCard
+                    key={inspectedRepoData.metadata.full_name}
                     data={inspectedRepoData}
                     onClear={() => setInspectedRepoData(null)}
                   />

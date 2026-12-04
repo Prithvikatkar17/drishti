@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   FileCode,
   Copy,
@@ -15,8 +15,11 @@ import { ExtractedFileItem, FilesResponse, ExtractionStatus } from '@/types';
 
 interface CodeViewerProps {
   filesData: FilesResponse;
-  onClose: () => void;
+  onClose?: () => void;
   onExplainFile?: (filePath: string) => void;
+  activeFilePath?: string | null;
+  onSelectFilePath?: (filePath: string) => void;
+  highlightLineRange?: { start: number; end: number } | null;
 }
 
 // Map language names to a display colour
@@ -63,7 +66,14 @@ function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${['B', 'KB', 'MB'][i]}`;
 }
 
-export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onExplainFile }) => {
+export const CodeViewer: React.FC<CodeViewerProps> = ({
+  filesData,
+  onClose,
+  onExplainFile,
+  activeFilePath,
+  onSelectFilePath,
+  highlightLineRange,
+}) => {
   const successFiles = useMemo(
     () => filesData.files.filter((f) => f.status === 'success' && f.content !== null),
     [filesData.files]
@@ -73,15 +83,33 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onEx
     [filesData.files]
   );
 
-  const [selectedPath, setSelectedPath] = useState<string | null>(
-    successFiles[0]?.path ?? null
-  );
+  const [internalPath, setInternalPath] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const highlightStartRef = useRef<HTMLDivElement>(null);
+
+  const selectedPath = useMemo(() => {
+    if (activeFilePath && successFiles.some((f) => f.path === activeFilePath)) {
+      return activeFilePath;
+    }
+    if (internalPath && successFiles.some((f) => f.path === internalPath)) {
+      return internalPath;
+    }
+    return successFiles[0]?.path ?? null;
+  }, [activeFilePath, internalPath, successFiles]);
 
   const selectedFile: ExtractedFileItem | undefined = useMemo(
     () => filesData.files.find((f) => f.path === selectedPath),
     [filesData.files, selectedPath]
   );
+
+  useEffect(() => {
+    if (highlightLineRange && highlightStartRef.current) {
+      highlightStartRef.current.scrollIntoView({
+        block: 'center',
+        behavior: 'smooth',
+      });
+    }
+  }, [selectedPath, highlightLineRange]);
 
   const handleCopy = () => {
     if (selectedFile?.content) {
@@ -96,21 +124,25 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onEx
     ? LANG_COLOURS[selectedFile.language] ?? '#6366F1'
     : '#6366F1';
 
-  const lineCount = selectedFile?.content?.split('\n').length ?? 0;
+  const lines = useMemo(
+    () => (selectedFile?.content ? selectedFile.content.split('\n') : []),
+    [selectedFile]
+  );
+  const lineCount = lines.length;
 
   return (
     <section
-      className="rounded-3xl bg-[#080B11] border border-violet-500/30 shadow-2xl shadow-violet-950/30 overflow-hidden animate-in fade-in duration-200"
+      className="bg-[#080B11] overflow-hidden animate-in fade-in duration-150"
       aria-label="Source Code Viewer"
     >
       {/* Header bar */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-[#0A0D14]">
-        <div className="flex items-center gap-3">
-          <span className="p-1.5 rounded-lg bg-violet-500/10 text-violet-400">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-[#0A0D14]">
+        <div className="flex items-center gap-2.5">
+          <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
             <FileCode className="w-4 h-4" />
           </span>
           <div>
-            <h3 className="text-sm font-semibold text-slate-100 font-sans">
+            <h3 className="text-xs sm:text-sm font-semibold text-slate-100 font-sans">
               Source Code Explorer
             </h3>
             <p className="text-[11px] text-slate-500 font-mono">
@@ -122,13 +154,15 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onEx
             </p>
           </div>
         </div>
-        <button
-          onClick={onClose}
-          className="p-2 rounded-xl text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
-          aria-label="Close code viewer"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        {onClose && (
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+            aria-label="Close code viewer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {successFiles.length === 0 ? (
@@ -163,7 +197,10 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onEx
                 return (
                   <li key={f.path}>
                     <button
-                      onClick={() => setSelectedPath(f.path)}
+                      onClick={() => {
+                        setInternalPath(f.path);
+                        onSelectFilePath?.(f.path);
+                      }}
                       className={`w-full text-left px-3 py-2 flex items-center gap-2 text-xs font-mono transition-colors group ${
                         isActive
                           ? 'bg-violet-600/20 text-violet-200 border-r-2 border-violet-500'
@@ -263,22 +300,42 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onEx
                   </div>
                 </div>
 
-                {/* Code content — plain monospace, no eval, no execution */}
-                <div className="flex-1 overflow-auto bg-[#080B11]">
-                  <div className="flex text-xs font-mono leading-relaxed">
-                    {/* Line numbers */}
-                    <div
-                      className="select-none text-right pr-4 pl-3 py-4 text-slate-700 border-r border-slate-800 bg-[#080B11] shrink-0 min-w-[3rem]"
-                      aria-hidden="true"
-                    >
-                      {selectedFile.content.split('\n').map((_, i) => (
-                        <div key={i}>{i + 1}</div>
-                      ))}
-                    </div>
-                    {/* Source text */}
-                    <pre className="flex-1 overflow-x-auto py-4 pl-4 pr-6 text-slate-300 whitespace-pre leading-relaxed">
-                      <code>{selectedFile.content}</code>
-                    </pre>
+                {/* Code content — plain monospace, line-by-line for highlighting */}
+                <div className="flex-1 overflow-auto bg-[#080B11] py-3">
+                  <div className="min-w-max text-xs font-mono leading-relaxed">
+                    {lines.map((lineText, i) => {
+                      const lineNum = i + 1;
+                      const isHighlighted =
+                        !!highlightLineRange &&
+                        lineNum >= highlightLineRange.start &&
+                        lineNum <= highlightLineRange.end;
+                      const isHighlightStart =
+                        !!highlightLineRange && lineNum === highlightLineRange.start;
+
+                      return (
+                        <div
+                          key={lineNum}
+                          ref={isHighlightStart ? highlightStartRef : undefined}
+                          className={`flex ${
+                            isHighlighted
+                              ? 'bg-indigo-500/15 border-l-2 border-indigo-400'
+                              : 'hover:bg-slate-900/40'
+                          }`}
+                        >
+                          <span
+                            className={`select-none text-right pr-4 pl-3 shrink-0 min-w-[3.25rem] border-r border-slate-800/80 ${
+                              isHighlighted ? 'text-indigo-300 font-semibold' : 'text-slate-600'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {lineNum}
+                          </span>
+                          <span className="pl-4 pr-6 text-slate-300 whitespace-pre">
+                            {lineText || ' '}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </>

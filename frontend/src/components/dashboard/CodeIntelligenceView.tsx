@@ -99,7 +99,7 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
 
   return (
     <div
-      className="rounded-2xl bg-[#090D15] border border-violet-500/30 p-5 space-y-5 animate-in fade-in duration-150"
+      className="bg-[#090D15] p-5 space-y-5 animate-in fade-in duration-150"
       aria-label="Code Intelligence Panel"
     >
       {/* Top Header */}

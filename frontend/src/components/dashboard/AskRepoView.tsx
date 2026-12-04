@@ -30,7 +30,7 @@ interface AskRepoViewProps {
   repoUrl: string;
   onClose: () => void;
   onOpenVectorStore?: () => void;
-  onSelectFile?: (filePath: string) => void;
+  onSelectFile?: (filePath: string, lineRange?: { start: number; end: number }) => void;
 }
 
 const SAMPLE_QUESTIONS = [
@@ -312,7 +312,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
   };
 
   return (
-    <div className="rounded-xl bg-slate-900 border border-slate-800 shadow-xl overflow-hidden flex flex-col my-4 animate-in fade-in duration-150">
+    <div className="bg-slate-900/50 overflow-hidden flex flex-col animate-in fade-in duration-150">
       {/* Header */}
       <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
         <div className="flex items-center gap-2.5">
@@ -693,7 +693,12 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
                           {onSelectFile && (
                             <button
-                              onClick={() => onSelectFile(cit.file_path)}
+                              onClick={() =>
+                                onSelectFile(cit.file_path, {
+                                  start: cit.start_line,
+                                  end: cit.end_line,
+                                })
+                              }
                               className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[11px] shrink-0 transition-colors"
                               title={`Open ${cit.file_path} in Code Viewer`}
                             >
