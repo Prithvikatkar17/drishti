@@ -27,6 +27,8 @@ from app.models.repository import (
     AskRepoRequest,
     AskCitationItem,
     AskRepoResponse,
+    ExplainCodeRequest,
+    ExplainCodeResponse,
     StoreVectorsRequest,
     StoreVectorsResponse,
     VectorStatsResponse,
@@ -1115,6 +1117,187 @@ async def ask_repository(payload: AskRepoRequest):
         citations=citations,
         processing_time_ms=processing_time_ms,
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 7A: AI Code Explanations Endpoints
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/explain",
+    response_model=ExplainCodeResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid repository URL or file path"},
+        404: {"model": ErrorResponse, "description": "File or symbol not found"},
+        502: {"model": ErrorResponse, "description": "LLM provider upstream error"},
+        503: {"model": ErrorResponse, "description": "LLM service not configured"},
+        500: {"model": ErrorResponse, "description": "Internal server error"},
+    },
+    summary="Generate an AI explanation for a specific file or symbol",
+)
+async def explain_repository_code(payload: ExplainCodeRequest):
+    """
+    Explains an individual file or a targeted symbol (function, class, method) in a repository:
+    1. Parses repository URL and validates file_path against path traversal.
+    2. Extracts the file safely via CodeExtractionService.
+    3. Parses AST and indexes symbols/imports via ASTParserService and SymbolIndexingService.
+    4. Slices source code to the requested symbol's line range if symbol_name is provided.
+    5. Calls LLMService.explain_code() with the requested detail_level.
+    """
+    github_service = GitHubService()
+    try:
+        owner, repo = github_service.parse_repo_url(payload.url)
+    except (InvalidRepositoryURLError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid repository URL: {str(exc)}",
+        )
+
+    clean_path = payload.file_path.strip()
+    if not clean_path or ".." in clean_path or clean_path.startswith("/") or clean_path.startswith("\\"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid file path '{payload.file_path}': absolute paths and '..' are not permitted.",
+        )
+
+    start_time = time.perf_counter()
+
+    extraction_service = CodeExtractionService()
+    filter_service = FileFilterService()
+    parser_service = ASTParserService()
+    symbol_service = SymbolIndexingService()
+    llm_service = LLMService()
+
+    # 1. Extract the requested file
+    try:
+        extracted_files = await extraction_service.extract_files(
+            owner=owner,
+            repo=repo,
+            file_paths=[clean_path],
+            ref=payload.ref or "HEAD",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to extract file '{clean_path}': {str(exc)}",
+        )
+
+    if not extracted_files or not extracted_files[0].is_successful or extracted_files[0].content is None:
+        reason = (
+            extracted_files[0].error_message
+            if extracted_files and extracted_files[0].error_message
+            else f"status={extracted_files[0].status.value}" if extracted_files else "not found"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Could not extract file '{clean_path}' from '{owner}/{repo}': {reason}",
+        )
+
+    ef = extracted_files[0]
+    full_source = ef.content
+    lang = ef.language or filter_service.detect_language(clean_path) or "Unknown"
+
+    # 2. Parse AST and extract symbols/imports
+    parse_res = parser_service.parse_source(
+        source_code=full_source,
+        language=lang,
+        file_path=clean_path,
+    )
+    file_symbols = symbol_service.extract_symbols(parse_res, clean_path)
+    imports = [s.name for s in file_symbols.symbols if s.symbol_type == "import"]
+    candidate_symbols = [s for s in file_symbols.symbols if s.symbol_type != "import"]
+
+    lines = full_source.splitlines()
+    total_lines = max(1, len(lines))
+
+    target_symbol_name: Optional[str] = None
+    target_symbol_kind: Optional[str] = None
+    target_start_line = 1
+    target_end_line = total_lines
+    target_source = full_source
+
+    # 3. Slice to symbol if symbol_name is provided
+    if payload.symbol_name and payload.symbol_name.strip():
+        requested_sym = payload.symbol_name.strip()
+        matched_symbol = next(
+            (s for s in candidate_symbols if s.name == requested_sym),
+            None,
+        )
+        if matched_symbol is None:
+            matched_symbol = next(
+                (s for s in candidate_symbols if s.name.lower() == requested_sym.lower()),
+                None,
+            )
+
+        if matched_symbol is None:
+            available = [s.name for s in candidate_symbols[:10]]
+            if available:
+                avail_str = ", ".join(available)
+                detail_msg = (
+                    f"Symbol '{requested_sym}' was not found in '{clean_path}'. "
+                    f"Available symbols: {avail_str}"
+                )
+            else:
+                detail_msg = f"Symbol '{requested_sym}' was not found in '{clean_path}' (no symbols indexed)."
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=detail_msg,
+            )
+
+        target_symbol_name = matched_symbol.name
+        target_symbol_kind = matched_symbol.symbol_type
+        target_start_line = max(1, min(matched_symbol.start_line, total_lines))
+        target_end_line = max(target_start_line, min(matched_symbol.end_line, total_lines))
+        target_source = "\n".join(lines[target_start_line - 1 : target_end_line])
+
+    # 4. Generate AI explanation
+    repo_identifier = f"{owner}/{repo}"
+    try:
+        explanation_text, model_name = await llm_service.explain_code(
+            repo_identifier=repo_identifier,
+            file_path=clean_path,
+            language=lang,
+            source_code=target_source,
+            symbol_name=target_symbol_name,
+            symbol_kind=target_symbol_kind,
+            start_line=target_start_line,
+            end_line=target_end_line,
+            imports=imports,
+            detail_level=payload.detail_level,
+        )
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        )
+    except LLMProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM Provider Error: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Code explanation failure: {str(exc)}",
+        )
+
+    processing_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+
+    return ExplainCodeResponse(
+        owner=owner,
+        repo=repo,
+        file_path=clean_path,
+        language=lang,
+        symbol_name=target_symbol_name,
+        symbol_kind=target_symbol_kind,
+        start_line=target_start_line,
+        end_line=target_end_line,
+        detail_level=payload.detail_level,
+        explanation=explanation_text,
+        model=model_name,
+        processing_time_ms=processing_time_ms,
+    )
+
 
 
 

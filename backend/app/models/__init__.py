@@ -37,6 +37,8 @@ from .repository import (
     AskRepoRequest,
     AskCitationItem,
     AskRepoResponse,
+    ExplainCodeRequest,
+    ExplainCodeResponse,
 )
 
 __all__ = [
@@ -77,6 +79,8 @@ __all__ = [
     "AskRepoRequest",
     "AskCitationItem",
     "AskRepoResponse",
+    "ExplainCodeRequest",
+    "ExplainCodeResponse",
 ]
 
 

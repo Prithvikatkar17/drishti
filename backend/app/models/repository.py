@@ -1,4 +1,4 @@
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Literal
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -649,6 +649,54 @@ class AskRepoResponse(BaseModel):
     model: str = Field(..., description="LLM model used for synthesis")
     citations: List[AskCitationItem] = Field(default_factory=list, description="Retrieved code citations")
     processing_time_ms: float = Field(..., description="Total pipeline execution time in milliseconds")
+
+
+# ---------------------------------------------------------------------------
+# Phase 7A: AI Code Explanations Models
+# ---------------------------------------------------------------------------
+
+class ExplainCodeRequest(BaseModel):
+    """Request body for POST /api/repositories/explain."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/pallets/click", "pallets/flask"],
+    )
+    file_path: str = Field(
+        ...,
+        min_length=1,
+        description="Repository-relative file path to explain",
+        examples=["src/click/exceptions.py"],
+    )
+    ref: Optional[str] = Field(
+        None,
+        description="Optional Git ref (branch, tag, or commit SHA). Defaults to HEAD/default branch.",
+    )
+    symbol_name: Optional[str] = Field(
+        None,
+        description="Optional specific symbol name (function, class, method) inside the file to explain.",
+    )
+    detail_level: Literal["brief", "detailed", "beginner"] = Field(
+        "detailed",
+        description="Explanation depth: 'brief', 'detailed', or 'beginner'",
+    )
+
+
+class ExplainCodeResponse(BaseModel):
+    """Response body for POST /api/repositories/explain."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    file_path: str = Field(..., description="Repository-relative file path")
+    language: str = Field(..., description="Detected programming language")
+    symbol_name: Optional[str] = Field(None, description="Explained symbol name if targeted")
+    symbol_kind: Optional[str] = Field(None, description="Symbol kind (function, class, method, etc.)")
+    start_line: int = Field(..., description="1-indexed starting line of explained code")
+    end_line: int = Field(..., description="1-indexed ending line of explained code")
+    detail_level: str = Field(..., description="Detail level used for explanation")
+    explanation: str = Field(..., description="Markdown-formatted AI explanation")
+    model: str = Field(..., description="LLM model used for synthesis")
+    processing_time_ms: float = Field(..., description="Total execution time in milliseconds")
+
 
 
 

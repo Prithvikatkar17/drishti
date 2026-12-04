@@ -198,3 +198,106 @@ async def test_llm_service_retry_transient_503_success():
         assert mock_post.call_count == 2
         mock_sleep.assert_awaited_once_with(1.0)
 
+
+@pytest.mark.asyncio
+async def test_explain_code_missing_api_key_raises_error():
+    service = LLMService(api_key="")
+    with pytest.raises(LLMNotConfiguredError, match="Gemini API key is not configured"):
+        await service.explain_code(
+            repo_identifier="octocat/Hello-World",
+            file_path="app.py",
+            language="Python",
+            source_code="def hello(): pass",
+        )
+
+
+@pytest.mark.asyncio
+async def test_explain_code_prompt_formatting_and_truncation():
+    fake_api_key = "AIzaSyFakeKey123"
+    service = LLMService(
+        api_key=fake_api_key,
+        model="gemini-3.5-flash-lite",
+        max_context_chars=40,
+    )
+
+    mock_response = httpx.Response(
+        status_code=200,
+        json={
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [{"text": "## Purpose\nExplains the target function."}]
+                    }
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com"),
+    )
+
+    long_code = "def long_function():\n    return 'x' * 100\n"
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response) as mock_post:
+        explanation, model = await service.explain_code(
+            repo_identifier="octocat/Hello-World",
+            file_path="src/utils.py",
+            language="Python",
+            source_code=long_code,
+            symbol_name="long_function",
+            symbol_kind="function",
+            start_line=10,
+            end_line=12,
+            imports=["os", "sys"],
+            detail_level="brief",
+        )
+
+        assert "## Purpose" in explanation
+        assert model == "gemini-3.5-flash-lite"
+
+        mock_post.assert_called_once()
+        _, call_kwargs = mock_post.call_args
+        assert call_kwargs["headers"]["x-goog-api-key"] == fake_api_key
+
+        payload = call_kwargs["json"]
+        sys_text = payload["systemInstruction"]["parts"][0]["text"]
+        user_text = payload["contents"][0]["parts"][0]["text"]
+
+        assert "concise and high-level" in sys_text
+        assert "## Purpose" in sys_text
+        assert "## Notable Edge Cases" in sys_text
+        assert "Symbol: long_function (function) in src/utils.py (Python) [Lines 10-12]" in user_text
+        assert "- os" in user_text
+        assert "[truncated to fit context limit]" in user_text
+
+
+@pytest.mark.asyncio
+async def test_explain_code_beginner_tone():
+    service = LLMService(api_key="AIzaSyFakeKey123", model="gemini-3.5-flash-lite")
+
+    mock_response = httpx.Response(
+        status_code=200,
+        json={
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [{"text": "## Purpose\nBeginner friendly explanation."}]
+                    }
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com"),
+    )
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response) as mock_post:
+        await service.explain_code(
+            repo_identifier="octocat/Hello-World",
+            file_path="main.py",
+            language="Python",
+            source_code="print('hi')",
+            detail_level="beginner",
+        )
+
+        payload = mock_post.call_args.kwargs["json"]
+        sys_text = payload["systemInstruction"]["parts"][0]["text"]
+        assert "accessible language" in sys_text
+
+

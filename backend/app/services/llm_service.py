@@ -87,40 +87,20 @@ class LLMService:
 
         return "\n".join(context_blocks)
 
-    async def generate_answer(
+    async def _call_gemini(
         self,
-        repo_identifier: str,
-        question: str,
-        chunks: List[Dict[str, Any]],
+        system_instruction: str,
+        user_prompt: str,
+        not_configured_message: str = (
+            "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI features."
+        ),
     ) -> Tuple[str, str]:
         """
-        Calls Gemini generateContent endpoint via httpx using provided code context.
-        Returns (answer_text, model_name).
+        Shared Gemini generateContent helper with x-goog-api-key header auth
+        and transient 503/429 exponential backoff retry logic.
         """
         if not self.api_key or not self.api_key.strip():
-            raise LLMNotConfiguredError(
-                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable Repository Q&A."
-            )
-
-        context_text = self.build_context(chunks, self.max_context_chars)
-
-        system_instruction = (
-            "You are DRISHTI Code Assistant, an expert AI software engineer analyzing GitHub repositories.\n"
-            "Your task is to answer the user's question accurately and exclusively using the provided code snippets from the repository.\n\n"
-            "Strict Guidelines:\n"
-            "1. Answer ONLY using the provided code snippets. Do NOT fabricate or assume code not present in the snippets.\n"
-            "2. Always cite code sources inline using the format: [file_path:start_line-end_line] (e.g. [src/auth.py:12-45]).\n"
-            "3. If the provided code snippets do not contain enough information to answer the question, state that clearly and specify what details are missing.\n"
-            "4. Be concise, technically precise, and format all code tokens or blocks in Markdown."
-        )
-
-        user_prompt = (
-            f"Repository: {repo_identifier}\n\n"
-            f"Retrieved Code Context:\n"
-            f"{context_text}\n\n"
-            f"User Question: {question.strip()}\n\n"
-            f"Please answer the question based strictly on the retrieved code context above, citing locations with [file_path:start-end]."
-        )
+            raise LLMNotConfiguredError(not_configured_message)
 
         request_body = {
             "systemInstruction": {
@@ -218,3 +198,124 @@ class LLMService:
         except (KeyError, IndexError, TypeError) as exc:
             logger.error("Malformed Gemini API response format: %s", data)
             raise LLMProviderError(f"Could not parse Gemini API response: {str(exc)}") from exc
+
+    async def generate_answer(
+        self,
+        repo_identifier: str,
+        question: str,
+        chunks: List[Dict[str, Any]],
+    ) -> Tuple[str, str]:
+        """
+        Calls Gemini generateContent endpoint via httpx using provided code context.
+        Returns (answer_text, model_name).
+        """
+        context_text = self.build_context(chunks, self.max_context_chars)
+
+        system_instruction = (
+            "You are DRISHTI Code Assistant, an expert AI software engineer analyzing GitHub repositories.\n"
+            "Your task is to answer the user's question accurately and exclusively using the provided code snippets from the repository.\n\n"
+            "Strict Guidelines:\n"
+            "1. Answer ONLY using the provided code snippets. Do NOT fabricate or assume code not present in the snippets.\n"
+            "2. Always cite code sources inline using the format: [file_path:start_line-end_line] (e.g. [src/auth.py:12-45]).\n"
+            "3. If the provided code snippets do not contain enough information to answer the question, state that clearly and specify what details are missing.\n"
+            "4. Be concise, technically precise, and format all code tokens or blocks in Markdown."
+        )
+
+        user_prompt = (
+            f"Repository: {repo_identifier}\n\n"
+            f"Retrieved Code Context:\n"
+            f"{context_text}\n\n"
+            f"User Question: {question.strip()}\n\n"
+            f"Please answer the question based strictly on the retrieved code context above, citing locations with [file_path:start-end]."
+        )
+
+        return await self._call_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            not_configured_message=(
+                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable Repository Q&A."
+            ),
+        )
+
+    async def explain_code(
+        self,
+        repo_identifier: str,
+        file_path: str,
+        language: str,
+        source_code: str,
+        symbol_name: Optional[str] = None,
+        symbol_kind: Optional[str] = None,
+        start_line: Optional[int] = None,
+        end_line: Optional[int] = None,
+        imports: Optional[List[str]] = None,
+        detail_level: str = "detailed",
+    ) -> Tuple[str, str]:
+        """
+        Generates a structured, grounded AI explanation for a file or specific symbol.
+        Returns (explanation_text, model_name).
+        """
+        max_chars = self.max_context_chars
+        code_body = source_code or ""
+        if len(code_body) > max_chars:
+            code_body = code_body[:max_chars].rstrip() + "\n... [truncated to fit context limit]"
+
+        detail_guidance = {
+            "brief": (
+                "Keep the explanation concise and high-level (2-4 crisp bullet points or sentences per section). "
+                "Focus on core intent and primary interactions."
+            ),
+            "detailed": (
+                "Provide a thorough technical walkthrough covering control flow, inputs/outputs, "
+                "state changes, and module interactions."
+            ),
+            "beginner": (
+                "Explain in clear, accessible language suitable for someone new to this codebase or language. "
+                "Clarify key patterns and constructs without assuming prior context."
+            ),
+        }
+        tone_instruction = detail_guidance.get(detail_level, detail_guidance["detailed"])
+
+        system_instruction = (
+            "You are DRISHTI Code Explainer, an expert software engineer explaining source code from a GitHub repository.\n"
+            f"{tone_instruction}\n\n"
+            "Strict Grounding Rules:\n"
+            "1. Base your explanation strictly on the provided source code and import list. Never invent unseen functions, classes, or files.\n"
+            "2. Cite line numbers where helpful (e.g., L12-L20) based on the provided line range.\n"
+            "3. Organize your response using these exact Markdown sections:\n"
+            "   - ## Purpose\n"
+            "   - ## How It Works\n"
+            "   - ## Key Dependencies/Interactions\n"
+            "   - ## Notable Edge Cases\n"
+        )
+
+        target_desc = f"File: {file_path} ({language})"
+        if symbol_name:
+            kind_label = f" ({symbol_kind})" if symbol_kind else ""
+            target_desc = f"Symbol: {symbol_name}{kind_label} in {file_path} ({language})"
+        if start_line is not None and end_line is not None:
+            target_desc += f" [Lines {start_line}-{end_line}]"
+
+        imports_section = ""
+        if imports:
+            imports_preview = "\n".join(f"- {imp}" for imp in imports[:30])
+            imports_section = f"\nFile Imports:\n{imports_preview}\n"
+
+        user_prompt = (
+            f"Repository: {repo_identifier}\n"
+            f"Target: {target_desc}\n"
+            f"Detail Level: {detail_level}\n"
+            f"{imports_section}\n"
+            f"Source Code:\n"
+            f"```{language.lower() if language else ''}\n"
+            f"{code_body}\n"
+            f"```\n\n"
+            "Explain this code using the required sections: Purpose, How It Works, Key Dependencies/Interactions, and Notable Edge Cases."
+        )
+
+        return await self._call_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            not_configured_message=(
+                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI Code Explanations."
+            ),
+        )
