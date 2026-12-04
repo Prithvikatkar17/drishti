@@ -15,7 +15,7 @@ import {
   Loader2,
   BrainCircuit,
   Layers,
-  Sparkles,
+  Cpu,
   Database,
   SearchCode,
   MessageSquareCode,
@@ -326,9 +326,9 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   ];
 
   return (
-    <section className="rounded-2xl bg-[#0B0F17] border border-slate-800/90 overflow-hidden animate-in fade-in duration-150">
+    <section className="rounded-2xl bg-[#0D0F17] border border-white/[0.07] overflow-hidden animate-in fade-in duration-150">
       {/* 1. Compact Single-Row Repository Header Bar */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800 bg-[#0D121B] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.07] bg-[#12151F] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-sm sm:text-base font-bold text-white font-sans tracking-tight truncate">
@@ -402,7 +402,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
 
       {/* 2. Unified Horizontal Workspace Tab Bar */}
       <nav
-        className="flex items-center gap-1 px-4 sm:px-5 border-b border-slate-800 bg-[#0A0E16] overflow-x-auto"
+        className="flex items-center gap-1 px-4 sm:px-5 border-b border-white/[0.07] bg-[#0D0F17] overflow-x-auto"
         aria-label="Repository Workspace Tabs"
       >
         {workspaceTabs.map((tab) => {
@@ -732,7 +732,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
                     {isEmbedding ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                      <Cpu className="w-3.5 h-3.5 text-indigo-400" />
                     )}
                     <span>768-D Embeddings</span>
                   </button>

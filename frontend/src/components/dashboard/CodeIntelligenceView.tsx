@@ -161,7 +161,7 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
                 <span className="text-rose-400">#{idx + 1}:</span>
                 {cycle.map((node, cidx) => (
                   <React.Fragment key={cidx}>
-                    <span className="px-1.5 py-0.2 rounded bg-rose-900/60 border border-rose-800/60">
+                    <span className="px-1.5 py-0.5 rounded bg-rose-900/60 border border-rose-800/60">
                       {node}
                     </span>
                     {cidx < cycle.length - 1 && <ArrowRight className="w-3 h-3 text-rose-400 inline" />}
@@ -281,7 +281,7 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span
-                      className={`px-1.5 py-0.2 rounded text-[10px] uppercase border font-semibold ${getBadgeStyle(
+                      className={`px-1.5 py-0.5 rounded text-[10px] uppercase border font-semibold ${getBadgeStyle(
                         sym.symbol_type
                       )}`}
                     >
@@ -345,15 +345,15 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
                     <span className="font-mono text-xs font-semibold text-slate-200 truncate">
                       {fs.file_path}
                     </span>
-                    <span className="px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 font-mono text-[10px] border border-slate-800">
+                    <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 font-mono text-[10px] border border-slate-800">
                       {fs.language}
                     </span>
                     {fs.has_syntax_errors ? (
-                      <span className="px-1.5 py-0.2 rounded bg-rose-950/60 text-rose-300 font-mono text-[10px] border border-rose-800/60">
+                      <span className="px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-300 font-mono text-[10px] border border-rose-800/60">
                         Syntax Warning
                       </span>
                     ) : (
-                      <span className="px-1.5 py-0.2 rounded bg-emerald-950/60 text-emerald-300 font-mono text-[10px] border border-emerald-800/60">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-300 font-mono text-[10px] border border-emerald-800/60">
                         AST Valid
                       </span>
                     )}
@@ -377,7 +377,7 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span
-                                className={`px-1 py-0.1 rounded text-[9px] uppercase border font-semibold ${getBadgeStyle(
+                                className={`px-1 py-px rounded text-[9px] uppercase border font-semibold ${getBadgeStyle(
                                   sym.symbol_type
                                 )}`}
                               >
@@ -418,12 +418,12 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
 
                   <div className="ml-2 shrink-0">
                     {dep.resolved_target_file ? (
-                      <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800/50">
+                      <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-800/50">
                         <CheckCircle className="w-3 h-3" />
                         <span>&rarr; {dep.resolved_target_file}</span>
                       </span>
                     ) : (
-                      <span className="text-[10px] text-slate-500 bg-slate-900 px-1.5 py-0.2 rounded border border-slate-800">
+                      <span className="text-[10px] text-slate-500 bg-slate-900 px-1.5 py-0.5 rounded border border-slate-800">
                         {dep.dependency_type}
                       </span>
                     )}

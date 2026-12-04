@@ -1,138 +1,182 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  Save,
-  Sparkles,
-  AlertTriangle,
-  Info,
+  Server,
+  KeyRound,
+  Cpu,
+  Database,
+  CheckCircle2,
+  AlertCircle,
+  Code2,
 } from 'lucide-react';
 import { GithubIcon } from '@/components/common/GithubIcon';
+import { BackendHealth } from '@/types';
 
-export const SettingsView: React.FC = () => {
-  const [token, setToken] = useState('');
-  const [selectedModel, setSelectedModel] = useState('gemini-2.5-pro');
+interface SettingsViewProps {
+  isBackendConnected?: boolean | null;
+  backendHealth?: BackendHealth | null;
+}
+
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  isBackendConnected = false,
+  backendHealth = null,
+}) => {
+  const apiBase =
+    typeof window !== 'undefined'
+      ? (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000')
+      : 'http://localhost:8000';
+
+  const ghConfigured = Boolean(backendHealth?.github_token_configured);
+  const llmConfigured = Boolean(backendHealth?.llm_configured);
 
   return (
-    <div className="space-y-6 max-w-4xl animate-in fade-in duration-200">
-      <div className="rounded-3xl bg-[#0F141F] border border-slate-800 p-6 sm:p-8 space-y-6">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-bold text-white font-sans">
-              Settings & Integrations
+    <div className="space-y-6 max-w-4xl animate-in fade-in duration-150">
+      <div className="rounded-2xl bg-[#0D0F17] border border-white/[0.07] p-6 sm:p-7 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-white/[0.07]">
+          <div>
+            <h2 className="text-lg sm:text-xl font-bold text-white font-sans tracking-tight">
+              System &amp; Environment Diagnostics
             </h2>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/30">
-              Preview Mode (Non-Functional)
+            <p className="text-xs text-slate-400 mt-1">
+              Live status of the FastAPI engine, GitHub REST API quota, Gemini RAG provider, and local neural pipeline.
+            </p>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-mono border self-start sm:self-auto tabular-nums ${
+              isBackendConnected
+                ? 'bg-[#12151F] border-emerald-500/30 text-emerald-300'
+                : 'bg-[#12151F] border-amber-500/30 text-amber-300'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isBackendConnected ? 'bg-emerald-400' : 'bg-amber-400'
+              }`}
+            />
+            {isBackendConnected ? 'Engine Online' : 'Engine Offline'}
+          </span>
+        </div>
+
+        {/* 1. FastAPI Engine */}
+        <div className="p-4 rounded-xl bg-[#12151F] border border-white/[0.07] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+              <Server className="w-4 h-4 text-indigo-400" />
+              <span>FastAPI Backend Engine</span>
+            </div>
+            <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+              {backendHealth?.version ? `v${backendHealth.version}` : 'Version unavailable'}
             </span>
           </div>
-          <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Configure repository access tokens and AI provider models for deep codebase analysis.
-          </p>
-        </div>
-
-        {/* Informational Banner about non-functional state */}
-        <div className="rounded-2xl bg-amber-950/20 border border-amber-500/30 p-4 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-          <div className="text-xs text-slate-300 space-y-1">
-            <p className="font-semibold text-amber-200">
-              Settings are in Preview Mode (No Backend Connected)
-            </p>
-            <p className="text-slate-400 leading-relaxed">
-              DRISHTI is operating in static frontend mode. The configuration controls below represent options that will be active once the backend service and secret vault are deployed. Controls are currently disabled to prevent misleading behavior.
-            </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-xs font-mono">
+            <div className="p-2.5 rounded-lg bg-[#090A0F] border border-white/[0.07] flex items-center justify-between">
+              <span className="text-slate-500">Endpoint</span>
+              <span className="text-slate-300 truncate ml-2">{apiBase}</span>
+            </div>
+            <div className="p-2.5 rounded-lg bg-[#090A0F] border border-white/[0.07] flex items-center justify-between">
+              <span className="text-slate-500">Service</span>
+              <span className="text-slate-300">{backendHealth?.service ?? 'drishti-backend'}</span>
+            </div>
           </div>
         </div>
 
-        <div className="space-y-6">
-          {/* GitHub Integration */}
-          <div className="space-y-3 p-4 rounded-2xl bg-slate-900/40 border border-slate-800/80">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-slate-300 font-semibold text-sm">
+        {/* 2. External Integrations */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* GitHub REST API */}
+          <div className="p-4 rounded-xl bg-[#12151F] border border-white/[0.07] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
                 <GithubIcon className="w-4 h-4 text-indigo-400" />
-                <span>GitHub Authentication</span>
+                <span>GitHub REST API</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60">
-                Disabled · Requires Backend
+              {ghConfigured ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Authenticated
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-amber-400">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  Unauthenticated
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Rate limit:{' '}
+              <span className="font-mono text-slate-200 tabular-nums">
+                {ghConfigured ? '5,000 req/hr' : '60 req/hr'}
               </span>
-            </div>
-            <p className="text-xs text-slate-400">
-              Provide a GitHub Personal Access Token (`repo` scope) to inspect private repositories and avoid public rate limits (60 requests/hr).
-            </p>
-            <div className="relative">
-              <input
-                type="password"
-                disabled
-                aria-label="GitHub Personal Access Token"
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxx (Disabled in UI Preview)"
-                className="w-full h-10 px-3 rounded-xl bg-[#080B11]/60 border border-slate-800/60 text-xs font-mono text-slate-500 placeholder:text-slate-600 cursor-not-allowed focus:outline-none"
-              />
-            </div>
-            <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-              <Info className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span>Token input is disabled because no backend credential store is available.</span>
+              . {ghConfigured ? 'Private & public repositories enabled.' : 'Set GITHUB_TOKEN in backend/.env to raise quota.'}
             </p>
           </div>
 
-          {/* AI Model Selection */}
-          <div className="space-y-3 p-4 rounded-2xl bg-slate-900/40 border border-slate-800/80">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-slate-300 font-semibold text-sm">
-                <Sparkles className="w-4 h-4 text-cyan-400" />
-                <span>AI Reasoning Model</span>
+          {/* Gemini RAG & Code Explanations */}
+          <div className="p-4 rounded-xl bg-[#12151F] border border-white/[0.07] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+                <KeyRound className="w-4 h-4 text-indigo-400" />
+                <span>Gemini RAG &amp; Explanations</span>
               </div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700/60">
-                Preview Only
-              </span>
+              {llmConfigured ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-400">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Configured
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-amber-400">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  Key Unset
+                </span>
+              )}
             </div>
-            <p className="text-xs text-slate-400">
-              Select which LLM powers the architectural queries and code deconstruction.
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Default model:{' '}
+              <code className="px-1.5 py-0.5 rounded bg-[#090A0F] border border-white/[0.07] font-mono text-[11px] text-slate-200">
+                gemini-3.5-flash-lite
+              </code>
+              . {llmConfigured ? 'Repository Q&A (/ask) and Code Explanations (/explain) active.' : 'Set GEMINI_API_KEY in backend/.env.'}
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-              {[
-                { id: 'gemini-2.5-pro', name: 'Gemini Pro', desc: '1M+ context window' },
-                { id: 'claude-3-7-sonnet', name: 'Claude 3.7 Sonnet', desc: 'Deep architectural logic' },
-                { id: 'gpt-4o', name: 'GPT-4o', desc: 'High-speed code synthesis' },
-              ].map((model) => (
-                <div
-                  key={model.id}
-                  onClick={() => setSelectedModel(model.id)}
-                  className={`p-3 rounded-xl border transition-all ${
-                    selectedModel === model.id
-                      ? 'bg-indigo-600/10 border-indigo-500/40 text-indigo-200'
-                      : 'bg-[#080B11]/60 border-slate-800/60 text-slate-400'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold text-slate-200">{model.name}</p>
-                    {selectedModel === model.id && (
-                      <span className="text-[9px] font-mono text-indigo-400 bg-indigo-950/60 px-1.5 py-0.2 rounded">
-                        Selected
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">{model.desc}</p>
-                </div>
-              ))}
-            </div>
+          </div>
+        </div>
+
+        {/* 3. Local Neural & Static Pipeline Specs */}
+        <div className="p-4 rounded-xl bg-[#12151F] border border-white/[0.07] space-y-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-200">
+            <Cpu className="w-4 h-4 text-indigo-400" />
+            <span>Local Neural &amp; Static Analysis Pipeline</span>
           </div>
 
-          {/* Save Button (Disabled with honest feedback) */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-800">
-            <span className="text-xs text-slate-500">
-              Settings persistence requires an active backend server.
-            </span>
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              className="px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700/50 text-slate-500 text-xs font-semibold tracking-wide cursor-not-allowed flex items-center justify-center gap-1.5 self-start sm:self-auto"
-              title="Settings cannot be saved without an active backend service"
-            >
-              <Save className="w-3.5 h-3.5 opacity-50" />
-              <span>Save Settings (Disabled in Frontend Mode)</span>
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <div className="p-3 rounded-lg bg-[#090A0F] border border-white/[0.07] space-y-1">
+              <div className="flex items-center gap-1.5 text-slate-300 font-medium">
+                <Code2 className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Tree-sitter AST</span>
+              </div>
+              <p className="font-mono text-[11px] text-slate-400">
+                8 languages · Zero-execution CST parsing &amp; cycle detection
+              </p>
+            </div>
+
+            <div className="p-3 rounded-lg bg-[#090A0F] border border-white/[0.07] space-y-1">
+              <div className="flex items-center gap-1.5 text-slate-300 font-medium">
+                <Cpu className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Jina Embeddings v2</span>
+              </div>
+              <p className="font-mono text-[11px] text-slate-400">
+                768-D · L2-normalized · Local CPU inference &amp; SHA-256 cache
+              </p>
+            </div>
+
+            <div className="p-3 rounded-lg bg-[#090A0F] border border-white/[0.07] space-y-1">
+              <div className="flex items-center gap-1.5 text-slate-300 font-medium">
+                <Database className="w-3.5 h-3.5 text-indigo-400" />
+                <span>FAISS + SQLite WAL</span>
+              </div>
+              <p className="font-mono text-[11px] text-slate-400">
+                IndexIDMap2(IndexFlatIP) · Per-repo isolated vector indexes
+              </p>
+            </div>
           </div>
         </div>
       </div>

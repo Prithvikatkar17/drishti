@@ -60,11 +60,11 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
       {/* Header and Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <FolderGit2 className="w-4 h-4 text-violet-400" />
+          <FolderGit2 className="w-4 h-4 text-indigo-400" />
           <h2 className="text-sm sm:text-base font-semibold text-slate-100 font-sans">
             Recent Projects
           </h2>
-          <span className="text-xs font-mono px-2 py-0.2 rounded-full bg-slate-800 text-slate-400 border border-slate-700">
+          <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded-full bg-[#12151F] text-slate-400 border border-white/[0.07]">
             {repositories.length}
           </span>
         </div>

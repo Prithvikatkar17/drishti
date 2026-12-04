@@ -2,7 +2,6 @@
 
 import React, { useState, useMemo } from 'react';
 import {
-  Sparkles,
   Search,
   X,
   ChevronDown,
@@ -99,15 +98,12 @@ export const CodeEmbeddingView: React.FC<CodeEmbeddingViewProps> = ({
       {/* Header */}
       <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-            <Sparkles className="w-4 h-4 text-emerald-400" />
+          <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center">
+            <Cpu className="w-4 h-4 text-indigo-400" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Local Code Embeddings</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-950/80 text-emerald-300 border border-emerald-800/50">
-                Phase 5B
-              </span>
             </div>
             <p className="text-xs text-slate-400 font-mono">
               {owner}/{repo} @ {ref} &middot; {stats.successful_embeddings} embedded vectors

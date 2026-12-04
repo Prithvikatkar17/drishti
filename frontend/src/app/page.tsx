@@ -10,9 +10,8 @@ import { FeatureHighlights } from '@/components/dashboard/FeatureHighlights';
 import { RecentProjects } from '@/components/dashboard/RecentProjects';
 import { ExploreView } from '@/components/views/ExploreView';
 import { SettingsView } from '@/components/views/SettingsView';
-import { NoticeModal } from '@/components/common/NoticeModal';
 import { RECENT_REPOSITORIES } from '@/data/mockData';
-import { NavSection, RepositoryItem, InspectRepoResponse } from '@/types';
+import { NavSection, RepositoryItem, InspectRepoResponse, BackendHealth } from '@/types';
 
 export default function Home() {
   const [currentSection, setCurrentSection] = useState<NavSection>('dashboard');
@@ -22,9 +21,7 @@ export default function Home() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [isBackendConnected, setIsBackendConnected] = useState<boolean | null>(null);
-  const [targetRepoForNotice, setTargetRepoForNotice] = useState<string | null>(null);
-  const [noticeTitle, setNoticeTitle] = useState<string>('Repository Validated');
-  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
+  const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
 
   const repoInputRef = useRef<HTMLInputElement>(null);
   const inspectedSectionRef = useRef<HTMLDivElement>(null);
@@ -40,10 +37,17 @@ export default function Home() {
         const res = await fetch(`${API_BASE}/health`, { method: 'GET' });
         if (isMounted) {
           setIsBackendConnected(res.ok);
+          if (res.ok) {
+            const healthJson = (await res.json()) as BackendHealth;
+            setBackendHealth(healthJson);
+          } else {
+            setBackendHealth(null);
+          }
         }
       } catch {
         if (isMounted) {
           setIsBackendConnected(false);
+          setBackendHealth(null);
         }
       }
     };
@@ -129,9 +133,6 @@ export default function Home() {
       if (!res.ok) {
         const errorDetail = data.detail || `Analysis failed with status ${res.status}`;
         setAnalysisError(errorDetail);
-        setTargetRepoForNotice(url);
-        setNoticeTitle('Analysis Notification');
-        setIsNoticeOpen(true);
         return;
       }
 
@@ -174,9 +175,6 @@ export default function Home() {
     } catch {
       const msg = `Could not connect to DRISHTI FastAPI backend at ${API_BASE}. Ensure the backend server is running (uvicorn app.main:app).`;
       setAnalysisError(msg);
-      setTargetRepoForNotice(url);
-      setNoticeTitle('Backend Offline');
-      setIsNoticeOpen(true);
     } finally {
       setIsAnalyzing(false);
     }
@@ -196,15 +194,12 @@ export default function Home() {
         inspectedSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 100);
     } else {
-      // It is a sample demonstration repository
-      setTargetRepoForNotice(repo.url);
-      setNoticeTitle(`[Sample Data] Demonstration Repository: ${repo.owner}/${repo.name}`);
-      setIsNoticeOpen(true);
+      handleAnalyzeRepo(repo.url);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#080B11] text-slate-100 flex flex-col antialiased">
+    <div className="min-h-screen bg-[#090A0F] text-slate-100 flex flex-col antialiased">
       {/* Sidebar Navigation */}
       <Sidebar
         currentSection={currentSection}
@@ -213,6 +208,7 @@ export default function Home() {
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         recentCount={repositories.length}
         isBackendConnected={isBackendConnected}
+        backendHealth={backendHealth}
         onSelectPinnedRepo={(url) => {
           handleAnalyzeRepo(url);
         }}
@@ -226,14 +222,17 @@ export default function Home() {
           onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
           onQuickFocusInput={handleFocusInput}
           isBackendConnected={isBackendConnected}
+          backendHealth={backendHealth}
         />
 
         {/* Dynamic Main Body Content */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
           {currentSection === 'dashboard' && (
             <>
-              {/* 1. Compact Welcome Section */}
-              <WelcomeSection onLearnMore={() => setCurrentSection('explore')} />
+              {/* 1. Welcome Section (hidden in active workspace mode) */}
+              {!inspectedRepoData && (
+                <WelcomeSection onLearnMore={() => setCurrentSection('explore')} />
+              )}
 
               {/* 2. Primary Repository Input */}
               <RepoInputCard
@@ -243,9 +242,24 @@ export default function Home() {
                 apiError={analysisError}
               />
 
-              {/* 3. Real Inspected Repository Results */}
+              {/* 3. Real Inspected Repository Workspace */}
               {inspectedRepoData && (
-                <div ref={inspectedSectionRef} className="scroll-mt-20">
+                <div ref={inspectedSectionRef} className="scroll-mt-20 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+                    <span className="truncate">
+                      Workspace /{' '}
+                      <span className="text-slate-200">{inspectedRepoData.metadata.full_name}</span>
+                    </span>
+                    <button
+                      onClick={() => {
+                        setInspectedRepoData(null);
+                        handleFocusInput();
+                      }}
+                      className="text-indigo-400 hover:text-indigo-300 transition-colors shrink-0"
+                    >
+                      &larr; Inspect Another
+                    </button>
+                  </div>
                   <InspectedRepositoryCard
                     key={inspectedRepoData.metadata.full_name}
                     data={inspectedRepoData}
@@ -254,7 +268,7 @@ export default function Home() {
                 </div>
               )}
 
-              {/* 4. Recent Projects (Directly below repository input) */}
+              {/* 4. Recent Projects */}
               <RecentProjects
                 repositories={repositories}
                 onSelectRepo={handleSelectRecentRepo}
@@ -262,8 +276,8 @@ export default function Home() {
                 limit={3}
               />
 
-              {/* 5. Core Capabilities & Roadmap */}
-              <FeatureHighlights />
+              {/* 5. Core Capabilities (hidden in active workspace mode) */}
+              {!inspectedRepoData && <FeatureHighlights />}
             </>
           )}
 
@@ -281,6 +295,7 @@ export default function Home() {
               {inspectedRepoData && (
                 <div className="mb-6">
                   <InspectedRepositoryCard
+                    key={inspectedRepoData.metadata.full_name}
                     data={inspectedRepoData}
                     onClear={() => setInspectedRepoData(null)}
                   />
@@ -293,31 +308,29 @@ export default function Home() {
             </div>
           )}
 
-          {currentSection === 'settings' && <SettingsView />}
+          {currentSection === 'settings' && (
+            <SettingsView
+              isBackendConnected={isBackendConnected}
+              backendHealth={backendHealth}
+            />
+          )}
         </main>
 
         {/* Global Footer */}
-        <footer className="mt-auto border-t border-slate-800/60 py-6 px-4 sm:px-6 lg:px-8 bg-[#06080E] text-xs text-slate-500">
+        <footer className="mt-auto border-t border-white/[0.07] py-5 px-4 sm:px-6 lg:px-8 bg-[#090A0F] text-xs text-slate-500">
           <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="font-mono font-semibold text-slate-400">DRISHTI</span>
+              <span className="font-mono font-semibold text-slate-300">DRISHTI</span>
               <span>—</span>
               <span className="italic">See Beyond the Code.</span>
             </div>
-            <p className="text-[11px] text-slate-500 font-mono">
-              Phase 4: AST Parsing, Symbol Indexing &amp; Code Intelligence
+            <p className="text-[11px] text-slate-500 font-mono tabular-nums">
+              {backendHealth?.version ? `v${backendHealth.version} · ` : ''}
+              AST Intelligence, FAISS Semantic Search &amp; Grounded RAG
             </p>
           </div>
         </footer>
       </div>
-
-      {/* Transparent Action Notice Modal */}
-      <NoticeModal
-        isOpen={isNoticeOpen}
-        onClose={() => setIsNoticeOpen(false)}
-        title={noticeTitle}
-        repoUrl={targetRepoForNotice || undefined}
-      />
     </div>
   );
 }

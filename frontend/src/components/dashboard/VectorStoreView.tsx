@@ -4,7 +4,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   Database,
   Layers,
-  Sparkles,
   HardDrive,
   Cpu,
   Clock,
@@ -150,9 +149,6 @@ export const VectorStoreView: React.FC<VectorStoreViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Local FAISS Vector Storage</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-cyan-950/80 text-cyan-300 border border-cyan-800/50">
-                Phase 5C
-              </span>
             </div>
             <p className="text-xs text-slate-400 font-mono">
               {owner}/{repo} &middot; Inner-Product Cosine Similarity
@@ -252,7 +248,7 @@ export const VectorStoreView: React.FC<VectorStoreViewProps> = ({
           <div className="p-4 rounded-lg bg-slate-950/40 border border-slate-800/80 space-y-2">
             <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
               <span className="flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                <Database className="w-3.5 h-3.5 text-indigo-400" />
                 Latest Indexing Operation Stats
               </span>
               <span className="text-slate-400 font-mono text-[11px] flex items-center gap-1">

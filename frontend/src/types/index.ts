@@ -1,5 +1,13 @@
 export type NavSection = 'dashboard' | 'explore' | 'recent' | 'settings';
 
+export interface BackendHealth {
+  status: string;
+  service: string;
+  version: string;
+  github_token_configured: boolean;
+  llm_configured: boolean;
+}
+
 export interface NavItemConfig {
   id: NavSection;
   label: string;

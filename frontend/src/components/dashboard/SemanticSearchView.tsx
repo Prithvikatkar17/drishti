@@ -13,7 +13,6 @@ import {
   Database,
   X,
   Code2,
-  Sparkles,
   Clock,
   ArrowRight,
   Filter,
@@ -185,9 +184,6 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Semantic Code Search</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-teal-950/80 text-teal-300 border border-teal-800/50">
-                Phase 5D
-              </span>
             </div>
             <p className="text-xs text-slate-400">
               Query code semantically with Jina embeddings and FAISS inner-product ranking ({owner}/{repo})
@@ -231,7 +227,7 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
           <button
             onClick={() => handleSearch()}
             disabled={isLoading || !query.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-medium text-xs transition-colors shadow-sm shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium text-xs transition-colors shadow-sm shrink-0"
           >
             {isLoading ? (
               <>
@@ -338,7 +334,7 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
         {!searchResponse && !isLoading && !isUnindexed && (
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <span className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-teal-400" /> Suggested queries:
+              <Search className="w-3 h-3 text-indigo-400" /> Suggested queries:
             </span>
             {EXAMPLE_QUERIES.map((eq) => (
               <button

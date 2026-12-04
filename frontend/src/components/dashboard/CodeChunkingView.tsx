@@ -95,9 +95,6 @@ export const CodeChunkingView: React.FC<CodeChunkingViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Intelligent Code Chunks</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-indigo-950/80 text-indigo-300 border border-indigo-800/50">
-                Phase 5A
-              </span>
             </div>
             <p className="text-xs text-slate-400 font-mono">
               {owner}/{repo} @ {ref} &middot; {total_files_analyzed} files analyzed

@@ -17,7 +17,6 @@ import {
   FileCode,
   ExternalLink,
   Clock,
-  Sparkles,
   X,
   BookOpen,
   Trash2,
@@ -322,9 +321,6 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-white">Repository Q&amp;A (RAG)</h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-violet-950/80 text-violet-300 border border-violet-800/50">
-                Phase 6B
-              </span>
             </div>
             <p className="text-xs text-slate-400">
               Ask architectural or implementation questions grounded in {owner}/{repo}&apos;s indexed code
@@ -394,7 +390,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
             <button
               onClick={() => handleAsk()}
               disabled={isLoading || !question.trim()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white font-medium text-xs transition-colors shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium text-xs transition-colors shadow-sm"
             >
               {isLoading ? (
                 <>
@@ -488,7 +484,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
         {history.length === 0 && !isLoading && !errorState && (
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <span className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-violet-400" /> Sample questions:
+              <MessageSquareCode className="w-3 h-3 text-indigo-400" /> Sample questions:
             </span>
             {SAMPLE_QUESTIONS.map((sq) => (
               <button
