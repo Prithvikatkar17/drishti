@@ -738,12 +738,14 @@ async def store_repository_vectors(payload: StoreVectorsRequest):
             detail=f"Embedding generation error: {str(exc)}",
         )
 
-    # 7. Clear stale repository vectors and store the new batch in FAISS + SQLite
+    # 7. Store in FAISS and SQLite (incremental deduplication by default;
+    #    delete first if force_rebuild=True, or prune stale chunks on full index)
     try:
-        vector_store_service.delete_repository_vectors(
-            repo_owner=owner,
-            repo_name=repo,
-        )
+        if payload.force_rebuild:
+            vector_store_service.delete_repository_vectors(
+                repo_owner=owner,
+                repo_name=repo,
+            )
         store_stats = await vector_store_service.store_vectors(
             repo_owner=owner,
             repo_name=repo,
@@ -751,6 +753,16 @@ async def store_repository_vectors(payload: StoreVectorsRequest):
             embeddings=embeddings,
             chunks=all_chunks,
         )
+        if not payload.force_rebuild and not payload.file_paths:
+            pruned_count = vector_store_service.prune_stale_chunks(
+                repo_owner=owner,
+                repo_name=repo,
+                active_chunk_ids={c.chunk_id for c in all_chunks},
+            )
+            if pruned_count > 0:
+                store_stats.total_vectors_stored = max(
+                    0, store_stats.total_vectors_stored - pruned_count
+                )
     except VectorValidationError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

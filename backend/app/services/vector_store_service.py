@@ -57,7 +57,7 @@ class VectorStoreService:
     Manages persistent FAISS vector indexes and SQLite metadata storage.
     """
 
-    _indices_lock = threading.Lock()
+    _indices_lock = threading.RLock()
     _db_lock = threading.Lock()
 
     def __init__(
@@ -468,14 +468,15 @@ class VectorStoreService:
                     stats.new_vectors_inserted += 1
 
             # 3. Synchronize with FAISS index
-            if to_remove_ids:
-                remove_arr = np.array(to_remove_ids, dtype=np.int64)
-                index.remove_ids(remove_arr)
+            with self._indices_lock:
+                if to_remove_ids:
+                    remove_arr = np.array(to_remove_ids, dtype=np.int64)
+                    index.remove_ids(remove_arr)
 
-            if to_add_ids and to_add_vectors:
-                add_ids_arr = np.array(to_add_ids, dtype=np.int64)
-                add_vecs_arr = np.vstack(to_add_vectors).astype(np.float32)
-                index.add_with_ids(add_vecs_arr, add_ids_arr)
+                if to_add_ids and to_add_vectors:
+                    add_ids_arr = np.array(to_add_ids, dtype=np.int64)
+                    add_vecs_arr = np.vstack(to_add_vectors).astype(np.float32)
+                    index.add_with_ids(add_vecs_arr, add_ids_arr)
 
             # Commit SQLite transaction
             conn.commit()
@@ -484,7 +485,8 @@ class VectorStoreService:
         if to_remove_ids or to_add_ids:
             self._persist_index(repo_owner, repo_name, m_name, d)
 
-        stats.total_vectors_stored = index.ntotal
+        with self._indices_lock:
+            stats.total_vectors_stored = index.ntotal
         stats.processing_time_ms = round((time.perf_counter() - t0) * 1000, 2)
         return stats
 
@@ -505,7 +507,8 @@ class VectorStoreService:
         index = self.get_or_create_index(repo_owner, repo_name, m_name, d)
 
         try:
-            vec = index.reconstruct(int(vector_id))
+            with self._indices_lock:
+                vec = index.reconstruct(int(vector_id))
             return np.array(vec, dtype=np.float32)
         except Exception:
             return None
@@ -560,24 +563,25 @@ class VectorStoreService:
                 f"Repository '{repo_owner}/{repo_name}' has no indexed vectors. Please index or store vectors first."
             )
 
-        index = self.get_or_create_index(repo_owner, repo_name, m_name, d)
-        if index.ntotal == 0:
-            raise RepositoryNotIndexedError(
-                f"Repository '{repo_owner}/{repo_name}' has no indexed vectors. Please index or store vectors first."
+        with self._indices_lock:
+            index = self.get_or_create_index(repo_owner, repo_name, m_name, d)
+            if index.ntotal == 0:
+                raise RepositoryNotIndexedError(
+                    f"Repository '{repo_owner}/{repo_name}' has no indexed vectors. Please index or store vectors first."
+                )
+
+            # 3. Determine fetch depth (over-fetch if filtering is requested)
+            has_filter = bool(
+                (file_path_filter and file_path_filter.strip()) or
+                (language_filter and language_filter.strip())
             )
+            if has_filter:
+                fetch_k = min(index.ntotal, max(top_k * 5, 50))
+            else:
+                fetch_k = min(index.ntotal, top_k)
 
-        # 3. Determine fetch depth (over-fetch if filtering is requested)
-        has_filter = bool(
-            (file_path_filter and file_path_filter.strip()) or
-            (language_filter and language_filter.strip())
-        )
-        if has_filter:
-            fetch_k = min(index.ntotal, max(top_k * 5, 50))
-        else:
-            fetch_k = min(index.ntotal, top_k)
-
-        # 4. Search FAISS index
-        distances, ids = index.search(q_arr.reshape(1, -1), fetch_k)
+            # 4. Search FAISS index
+            distances, ids = index.search(q_arr.reshape(1, -1), fetch_k)
 
         # 5. Filter out sentinel IDs (-1) and clamp scores
         valid_matches: List[Tuple[int, float]] = []
@@ -685,6 +689,62 @@ class VectorStoreService:
 
         logger.info("Deleted %d vectors for %s/%s (%s)", deleted_count, repo_owner, repo_name, m_name)
         return deleted_count
+
+    def prune_stale_chunks(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        active_chunk_ids: set[str],
+        model_name: Optional[str] = None,
+        dim: Optional[int] = None,
+    ) -> int:
+        """
+        Remove stale vectors for (repo_owner, repo_name, model_name) whose
+        chunk_id is not in active_chunk_ids. Keeps unchanged chunks intact.
+        """
+        m_name = model_name or self.model_name
+        d = dim or self.dimension
+
+        with self._db_lock, self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT vector_id, chunk_id
+                FROM vector_metadata
+                WHERE repo_owner = ? AND repo_name = ? AND model_name = ?;
+                """,
+                (repo_owner, repo_name, m_name),
+            )
+            rows = cur.fetchall()
+            stale_ids = [
+                int(row["vector_id"])
+                for row in rows
+                if row["chunk_id"] not in active_chunk_ids
+            ]
+
+            if not stale_ids:
+                return 0
+
+            with self._indices_lock:
+                index = self.get_or_create_index(repo_owner, repo_name, m_name, d)
+                index.remove_ids(np.array(stale_ids, dtype=np.int64))
+
+            placeholders = ",".join("?" for _ in stale_ids)
+            cur.execute(
+                f"DELETE FROM vector_metadata WHERE vector_id IN ({placeholders});",
+                stale_ids,
+            )
+            conn.commit()
+
+        self._persist_index(repo_owner, repo_name, m_name, d)
+        logger.info(
+            "Pruned %d stale vectors for %s/%s (%s)",
+            len(stale_ids),
+            repo_owner,
+            repo_name,
+            m_name,
+        )
+        return len(stale_ids)
 
     def get_stats(
         self,

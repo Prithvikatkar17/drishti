@@ -145,6 +145,32 @@ async def test_store_vectors_endpoint_success(async_client, mock_temp_vector_sto
         assert "embeddings" not in data
         assert "embedding" not in data
 
+        # Re-run on unchanged chunks -> should skip unchanged instead of wiping
+        responses_2 = _mock_inspect_side_effect() + [_mock_file_content(code_text, len(code_text))]
+        with patch("httpx.AsyncClient.get", side_effect=responses_2), \
+             patch("app.routes.repository.EmbeddingService.embed_chunks", side_effect=mock_embed):
+            resp2 = await async_client.post(
+                "/api/repositories/store-vectors",
+                json={"url": "https://github.com/org/vectorrepo"},
+            )
+            assert resp2.status_code == 200
+            data2 = resp2.json()
+            assert data2["stats"]["unchanged_vectors_skipped"] > 0
+            assert data2["stats"]["new_vectors_inserted"] == 0
+
+        # Re-run with force_rebuild=True -> should wipe and re-insert
+        responses_3 = _mock_inspect_side_effect() + [_mock_file_content(code_text, len(code_text))]
+        with patch("httpx.AsyncClient.get", side_effect=responses_3), \
+             patch("app.routes.repository.EmbeddingService.embed_chunks", side_effect=mock_embed):
+            resp3 = await async_client.post(
+                "/api/repositories/store-vectors",
+                json={"url": "https://github.com/org/vectorrepo", "force_rebuild": True},
+            )
+            assert resp3.status_code == 200
+            data3 = resp3.json()
+            assert data3["stats"]["new_vectors_inserted"] > 0
+            assert data3["stats"]["unchanged_vectors_skipped"] == 0
+
 
 @pytest.mark.asyncio
 async def test_store_vectors_invalid_url(async_client):

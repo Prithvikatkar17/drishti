@@ -208,7 +208,7 @@ export const SemanticSearchView: React.FC<SemanticSearchViewProps> = ({
             {query && (
               <button
                 onClick={() => setQuery('')}
-                className="absolute right-3 top-1/2 -tranzinc-y-1/2 text-zinc-500 hover:text-zinc-300 text-xs"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 text-xs"
               >
                 Clear
               </button>

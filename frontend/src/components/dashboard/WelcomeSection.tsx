@@ -31,7 +31,7 @@ export const WelcomeSection: React.FC<WelcomeSectionProps> = ({ onLearnMore }) =
               className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-300 hover:text-zinc-100 transition-colors group"
             >
               <span>Explore repository architecture</span>
-              <ArrowRight className="w-3 h-3 group-hover:tranzinc-x-0.5 transition-transform" />
+              <ArrowRight className="w-3 h-3 group-hover:translate-x-0.5 transition-transform" />
             </button>
           </div>
         )}

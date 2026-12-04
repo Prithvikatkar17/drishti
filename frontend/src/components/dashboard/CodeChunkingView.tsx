@@ -135,7 +135,7 @@ export const CodeChunkingView: React.FC<CodeChunkingViewProps> = ({
       {/* Controls Bar: Search & Type Filter */}
       <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/40 flex flex-wrap items-center gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400 absolute left-3 top-1/2 -tranzinc-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-zinc-600 dark:text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
@@ -146,7 +146,7 @@ export const CodeChunkingView: React.FC<CodeChunkingViewProps> = ({
           {search && (
             <button
               onClick={() => setSearch('')}
-              className="absolute right-2.5 top-1/2 -tranzinc-y-1/2 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white"
             >
               <X className="w-3 h-3" />
             </button>

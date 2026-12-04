@@ -14,6 +14,7 @@ Safety guarantees
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 from dataclasses import dataclass
@@ -159,12 +160,20 @@ class CodeExtractionService:
             )
             file_paths = file_paths[: self.max_files_per_request]
 
-        results: List[ExtractedFile] = []
+        semaphore = asyncio.Semaphore(8)
+
+        async def _bounded_extract(
+            client: httpx.AsyncClient, path: str
+        ) -> ExtractedFile:
+            async with semaphore:
+                return await self._extract_single(client, owner, repo, path, ref)
 
         async with httpx.AsyncClient(timeout=20.0) as client:
-            for path in file_paths:
-                extracted = await self._extract_single(client, owner, repo, path, ref)
-                results.append(extracted)
+            results = list(
+                await asyncio.gather(
+                    *(_bounded_extract(client, p) for p in file_paths)
+                )
+            )
 
         return results
 

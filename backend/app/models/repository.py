@@ -441,6 +441,10 @@ class StoreVectorsRequest(BaseModel):
         None,
         description="Optional subset of file paths to store. Defaults to all eligible source files.",
     )
+    force_rebuild: bool = Field(
+        False,
+        description="If true, delete all existing vectors for this repository before storing the new batch.",
+    )
 
     @field_validator("file_paths", mode="before")
     @classmethod

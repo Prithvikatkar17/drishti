@@ -221,3 +221,32 @@ async def test_excluded_directory_skipped():
     assert len(results) == 1
     assert results[0].status == ExtractionStatus.SKIPPED_EXCLUDED_DIR
 
+
+@pytest.mark.asyncio
+async def test_extract_files_preserves_order_with_concurrent_gather():
+    import asyncio
+
+    delays = {
+        "src/a.py": 0.03,
+        "src/b.py": 0.005,
+        "src/c.py": 0.015,
+        "src/d.py": 0.001,
+    }
+
+    async def fake_get(url, **kwargs):
+        for path, delay in delays.items():
+            if path in str(url):
+                await asyncio.sleep(delay)
+                code = f"# {path}"
+                return _make_github_response(code, len(code.encode()))
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    svc = CodeExtractionService()
+    ordered_paths = ["src/a.py", "src/b.py", "src/c.py", "src/d.py"]
+
+    with patch("httpx.AsyncClient.get", side_effect=fake_get):
+        results = await svc.extract_files("owner", "repo", ordered_paths)
+
+    assert [r.path for r in results] == ordered_paths
+    assert [r.content for r in results] == [f"# {p}" for p in ordered_paths]
+

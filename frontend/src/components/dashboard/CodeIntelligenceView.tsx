@@ -221,7 +221,7 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
             </select>
 
             <div className="relative">
-              <Search className="w-3 h-3 absolute left-2.5 top-1/2 -tranzinc-y-1/2 text-zinc-500" />
+              <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
               <input
                 type="text"
                 aria-label="Search symbols"
