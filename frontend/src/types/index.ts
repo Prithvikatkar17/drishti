@@ -394,6 +394,36 @@ export interface AskRepoResponse {
   processing_time_ms: number;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 7: AI Code Explanations types
+// ---------------------------------------------------------------------------
+
+export type ExplainDetailLevel = 'brief' | 'detailed' | 'beginner';
+
+export interface ExplainCodeRequest {
+  url: string;
+  file_path: string;
+  ref?: string | null;
+  symbol_name?: string | null;
+  detail_level?: ExplainDetailLevel;
+}
+
+export interface ExplainCodeResponse {
+  owner: string;
+  repo: string;
+  file_path: string;
+  language: string;
+  symbol_name?: string | null;
+  symbol_kind?: string | null;
+  start_line: number;
+  end_line: number;
+  detail_level: string;
+  explanation: string;
+  model: string;
+  processing_time_ms: number;
+}
+
+
 
 
 

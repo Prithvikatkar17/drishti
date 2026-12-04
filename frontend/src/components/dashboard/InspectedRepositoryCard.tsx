@@ -29,6 +29,7 @@ import { CodeEmbeddingView } from './CodeEmbeddingView';
 import { VectorStoreView } from './VectorStoreView';
 import { SemanticSearchView } from './SemanticSearchView';
 import { AskRepoView } from './AskRepoView';
+import { CodeExplanationModal } from './CodeExplanationModal';
 
 interface InspectedRepositoryCardProps {
   data: InspectRepoResponse;
@@ -71,6 +72,12 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
 
   // Repository Q&A (RAG) state (Phase 6B)
   const [showAskRepo, setShowAskRepo] = useState(false);
+
+  // AI Code Explanation modal state (Phase 7B)
+  const [explainTarget, setExplainTarget] = useState<{
+    filePath: string;
+    symbolName?: string;
+  } | null>(null);
 
   const API_BASE =
     typeof window !== 'undefined'
@@ -534,6 +541,9 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
             data={intelligenceData}
             onClose={() => setIntelligenceData(null)}
             onSelectFile={(path) => handleExtractSingleFile(path)}
+            onExplainSymbol={(filePath, symbolName) =>
+              setExplainTarget({ filePath, symbolName })
+            }
           />
         </div>
       )}
@@ -541,8 +551,23 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
       {/* Code Viewer View (when open) */}
       {filesData && (
         <div className="pt-1">
-          <CodeViewer filesData={filesData} onClose={() => setFilesData(null)} />
+          <CodeViewer
+            filesData={filesData}
+            onClose={() => setFilesData(null)}
+            onExplainFile={(filePath) => setExplainTarget({ filePath })}
+          />
         </div>
+      )}
+
+      {/* AI Code Explanation Modal (Phase 7B) */}
+      {explainTarget && (
+        <CodeExplanationModal
+          repoUrl={metadata.html_url}
+          filePath={explainTarget.filePath}
+          symbolName={explainTarget.symbolName}
+          gitRef={metadata.default_branch}
+          onClose={() => setExplainTarget(null)}
+        />
       )}
 
       {/* Code Chunking View (Phase 5A, when open) */}

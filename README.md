@@ -433,6 +433,7 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
 | `POST` | `/api/repositories/store-vectors` | Index embeddings into FAISS and store SQLite metadata | `{"url": "...", "ref": "main"}` |
 | `POST` | `/api/repositories/search` | Semantic code search across indexed vector store | `{"url": "...", "query": "...", "top_k": 10}` |
 | `POST` | `/api/repositories/ask` | Grounded Repository Q&A (RAG) via Gemini REST API | `{"url": "...", "question": "...", "top_k": 6}` |
+| `POST` | `/api/repositories/explain` | Generate AI explanation for a file or AST symbol | `{"url": "...", "file_path": "...", "detail_level": "detailed"}` |
 | `GET` | `/api/repositories/vector-stats` | Get index statistics and stored vector counts | Query: `?owner=...&repo=...` |
 | `DELETE`| `/api/repositories/vectors` | Delete stored vectors for an isolated repository | `{"owner": "...", "repo": "..."}` |
 
@@ -630,6 +631,7 @@ FAISS indices are configured as `IndexIDMap2(IndexFlatIP)`:
 | **Phase 5C**| Persistent Local Vector Store | Completed | FAISS `IndexIDMap2(IndexFlatIP)`, SQLite metadata, and repository isolation. |
 | **Phase 5D**| Semantic Code Search | Completed | Query embedding, over-fetching FAISS similarity search, and interactive UI. |
 | **Phase 6** | Local Source Persistence & Grounded Repo Q&A | Completed | SQLite `source_code` persistence + migration, Gemini REST RAG (`/ask`), and Ask AI UI with clickable citations. |
+| **Phase 7** | AI Code Explanations | Completed | File & AST-symbol explanations (`/explain`) with `brief`/`detailed`/`beginner` modes and interactive modal UI. |
 
 ---
 

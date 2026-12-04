@@ -1,0 +1,453 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import {
+  Sparkles,
+  X,
+  Loader2,
+  KeyRound,
+  AlertCircle,
+  RefreshCw,
+  Copy,
+  Check,
+  Clock,
+  Code2,
+  FileCode,
+} from 'lucide-react';
+import {
+  ExplainCodeRequest,
+  ExplainCodeResponse,
+  ExplainDetailLevel,
+} from '@/types';
+
+interface CodeExplanationModalProps {
+  repoUrl: string;
+  filePath: string;
+  symbolName?: string | null;
+  gitRef?: string | null;
+  onClose: () => void;
+}
+
+const DETAIL_LEVELS: { id: ExplainDetailLevel; label: string; hint: string }[] = [
+  { id: 'brief', label: 'Brief', hint: 'Concise high-level overview' },
+  { id: 'detailed', label: 'Detailed', hint: 'Full technical walkthrough' },
+  { id: 'beginner', label: 'Beginner', hint: 'Accessible step-by-step guide' },
+];
+
+/**
+ * Renders inline markdown tokens (**bold**, `code`) safely as React nodes.
+ */
+function renderInline(text: string): React.ReactNode[] {
+  const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const parts = text.split(tokenRegex);
+
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-slate-100">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-800/90 border border-slate-700/70 text-amber-300 font-mono text-[11px]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+/**
+ * Lightweight, safe Markdown-lite renderer for AI code explanations.
+ */
+function renderExplanationMarkdown(markdown: string): React.ReactNode {
+  const blocks = markdown.split(/(```[\s\S]*?```)/g);
+
+  return (
+    <div className="space-y-3 text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+      {blocks.map((block, bIdx) => {
+        if (block.startsWith('```') && block.endsWith('```')) {
+          const inner = block.slice(3, -3);
+          const firstNewline = inner.indexOf('\n');
+          const lang = firstNewline !== -1 ? inner.slice(0, firstNewline).trim() : '';
+          const code = firstNewline !== -1 ? inner.slice(firstNewline + 1) : inner;
+
+          return (
+            <div
+              key={bIdx}
+              className="rounded-lg bg-[#080B11] border border-slate-800 overflow-hidden my-2"
+            >
+              {lang && (
+                <div className="px-3 py-1 bg-[#0C1018] border-b border-slate-800 text-[10px] font-mono text-slate-500 uppercase">
+                  {lang}
+                </div>
+              )}
+              <pre className="p-3 text-[11px] font-mono text-slate-200 overflow-x-auto leading-relaxed">
+                <code>{code.trimEnd()}</code>
+              </pre>
+            </div>
+          );
+        }
+
+        const lines = block.split('\n');
+        const elements: React.ReactNode[] = [];
+        let listItems: { text: string; ordered: boolean }[] = [];
+
+        const flushList = (keyPrefix: string) => {
+          if (listItems.length === 0) return;
+          const isOrdered = listItems[0].ordered;
+          if (isOrdered) {
+            elements.push(
+              <ol key={`${keyPrefix}-ol`} className="list-decimal list-inside space-y-1 pl-1">
+                {listItems.map((item, i) => (
+                  <li key={i} className="text-slate-300">
+                    {renderInline(item.text)}
+                  </li>
+                ))}
+              </ol>
+            );
+          } else {
+            elements.push(
+              <ul key={`${keyPrefix}-ul`} className="list-disc list-inside space-y-1 pl-1">
+                {listItems.map((item, i) => (
+                  <li key={i} className="text-slate-300">
+                    {renderInline(item.text)}
+                  </li>
+                ))}
+              </ul>
+            );
+          }
+          listItems = [];
+        };
+
+        lines.forEach((line, lIdx) => {
+          const trimmed = line.trim();
+          const bulletMatch = trimmed.match(/^[-*•]\s+(.*)$/);
+          const orderedMatch = trimmed.match(/^\d+\.\s+(.*)$/);
+
+          if (bulletMatch) {
+            listItems.push({ text: bulletMatch[1], ordered: false });
+          } else if (orderedMatch) {
+            listItems.push({ text: orderedMatch[1], ordered: true });
+          } else {
+            flushList(`${bIdx}-${lIdx}`);
+            if (!trimmed) {
+              elements.push(<div key={`${bIdx}-${lIdx}-sp`} className="h-1" />);
+            } else if (trimmed.startsWith('### ')) {
+              elements.push(
+                <h5 key={`${bIdx}-${lIdx}`} className="text-xs font-semibold text-amber-200 pt-1">
+                  {renderInline(trimmed.slice(4))}
+                </h5>
+              );
+            } else if (trimmed.startsWith('## ')) {
+              elements.push(
+                <h4
+                  key={`${bIdx}-${lIdx}`}
+                  className="text-sm font-semibold text-white pt-2 pb-0.5 border-b border-slate-800/80"
+                >
+                  {renderInline(trimmed.slice(3))}
+                </h4>
+              );
+            } else if (trimmed.startsWith('# ')) {
+              elements.push(
+                <h3 key={`${bIdx}-${lIdx}`} className="text-sm font-bold text-white pt-1">
+                  {renderInline(trimmed.slice(2))}
+                </h3>
+              );
+            } else {
+              elements.push(
+                <p key={`${bIdx}-${lIdx}`} className="whitespace-pre-wrap">
+                  {renderInline(line)}
+                </p>
+              );
+            }
+          }
+        });
+
+        flushList(`${bIdx}-end`);
+        return <React.Fragment key={bIdx}>{elements}</React.Fragment>;
+      })}
+    </div>
+  );
+}
+
+export const CodeExplanationModal: React.FC<CodeExplanationModalProps> = ({
+  repoUrl,
+  filePath,
+  symbolName,
+  gitRef,
+  onClose,
+}) => {
+  const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+  const [detailLevel, setDetailLevel] = useState<ExplainDetailLevel>('detailed');
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [loadedKey, setLoadedKey] = useState<string>('');
+  const [result, setResult] = useState<ExplainCodeResponse | null>(null);
+  const [errorState, setErrorState] = useState<{
+    type: 'unconfigured' | 'provider';
+    message: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const currentKey = `${repoUrl}|${filePath}|${symbolName ?? ''}|${gitRef ?? ''}|${detailLevel}|${retryNonce}`;
+  const isLoading = loadedKey !== currentKey;
+
+  useEffect(() => {
+    let ignore = false;
+
+    const fetchExplanation = async () => {
+      try {
+        const payload: ExplainCodeRequest = {
+          url: repoUrl,
+          file_path: filePath,
+          ref: gitRef || null,
+          symbol_name: symbolName || null,
+          detail_level: detailLevel,
+        };
+
+        const res = await fetch(`${API_BASE}/api/repositories/explain`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (res.status === 503) {
+          const errJson = await res.json().catch(() => ({}));
+          if (!ignore) {
+            setResult(null);
+            setErrorState({
+              type: 'unconfigured',
+              message:
+                errJson.detail ||
+                'Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env.',
+            });
+            setLoadedKey(currentKey);
+          }
+          return;
+        }
+
+        const data = await res.json();
+        if (!res.ok) {
+          if (!ignore) {
+            setResult(null);
+            setErrorState({
+              type: 'provider',
+              message: data.detail || `Explanation failed with HTTP ${res.status}`,
+            });
+            setLoadedKey(currentKey);
+          }
+          return;
+        }
+
+        if (!ignore) {
+          setErrorState(null);
+          setResult(data as ExplainCodeResponse);
+          setLoadedKey(currentKey);
+        }
+      } catch (err: unknown) {
+        if (!ignore) {
+          const msg =
+            err instanceof Error
+              ? err.message
+              : `Could not reach DRISHTI backend at ${API_BASE}.`;
+          setResult(null);
+          setErrorState({
+            type: 'provider',
+            message: msg,
+          });
+          setLoadedKey(currentKey);
+        }
+      }
+    };
+
+    fetchExplanation();
+
+    return () => {
+      ignore = true;
+    };
+  }, [API_BASE, repoUrl, filePath, symbolName, gitRef, detailLevel, retryNonce, currentKey]);
+
+  const handleCopy = () => {
+    if (result?.explanation) {
+      navigator.clipboard.writeText(result.explanation).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      });
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+      role="dialog"
+      aria-modal="true"
+      aria-label="AI Code Explanation"
+    >
+      <div className="w-full max-w-3xl max-h-[88vh] rounded-2xl bg-[#0B0F17] border border-slate-800 shadow-2xl flex flex-col overflow-hidden">
+        {/* Modal Header */}
+        <div className="p-4 border-b border-slate-800 bg-[#0F141F] flex items-start justify-between gap-3 shrink-0">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0 mt-0.5">
+              <Sparkles className="w-4 h-4 text-amber-400" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-semibold text-white">AI Code Explanation</h3>
+                {symbolName ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-950/80 text-violet-300 border border-violet-800/60 font-mono text-[11px]">
+                    <Code2 className="w-3 h-3" />
+                    {symbolName}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono text-[11px]">
+                    <FileCode className="w-3 h-3" />
+                    Full File
+                  </span>
+                )}
+              </div>
+              <p className="text-xs font-mono text-slate-400 truncate" title={filePath}>
+                {filePath}
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+            title="Close explanation modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Detail Level Selector Bar */}
+        <div className="px-4 py-2.5 border-b border-slate-800/80 bg-[#090D14] flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-mono text-slate-500 mr-1">Detail Level:</span>
+            {DETAIL_LEVELS.map((lvl) => (
+              <button
+                key={lvl.id}
+                onClick={() => setDetailLevel(lvl.id)}
+                title={lvl.hint}
+                className={`px-2.5 py-1 rounded-md text-xs font-mono border transition-colors ${
+                  detailLevel === lvl.id
+                    ? 'bg-amber-950/70 text-amber-300 border-amber-700/60 font-semibold'
+                    : 'bg-slate-900 hover:bg-slate-800 text-slate-400 border-slate-800'
+                }`}
+              >
+                {lvl.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Metadata Badges (when loaded) */}
+          {result && !isLoading && (
+            <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 flex-wrap">
+              <span className="px-2 py-0.5 rounded bg-teal-950/70 text-teal-300 border border-teal-800/50">
+                L{result.start_line}–L{result.end_line}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                {result.model}
+              </span>
+              <span className="inline-flex items-center gap-1 text-slate-500">
+                <Clock className="w-3 h-3" />
+                {result.processing_time_ms} ms
+              </span>
+              <button
+                onClick={handleCopy}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                title="Copy explanation markdown"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-400" />
+                    <span className="text-emerald-400">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Scrollable Content Area */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {/* Loading State */}
+          {isLoading && (
+            <div className="py-14 flex flex-col items-center justify-center text-center space-y-3">
+              <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center animate-pulse">
+                <Loader2 className="w-5 h-5 text-amber-400 animate-spin" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-slate-200">
+                  Analyzing code &amp; generating explanation...
+                </p>
+                <p className="text-xs text-slate-500 font-mono">
+                  Mode: {detailLevel} • AST Symbol Slicing + Gemini Synthesis
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 503 Unconfigured State */}
+          {!isLoading && errorState?.type === 'unconfigured' && (
+            <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-800/50 flex items-start gap-3">
+              <KeyRound className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <h4 className="text-xs font-semibold text-amber-200">
+                  Gemini API Key Required
+                </h4>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  {errorState.message} Add{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-amber-300">
+                    GEMINI_API_KEY=your_key
+                  </code>{' '}
+                  to{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-300">
+                    backend/.env
+                  </code>{' '}
+                  and restart the FastAPI server.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* 502 / Other Error State */}
+          {!isLoading && errorState?.type === 'provider' && (
+            <div className="p-4 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span>{errorState.message}</span>
+              </div>
+              <button
+                onClick={() => setRetryNonce((n) => n + 1)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-rose-900/60 hover:bg-rose-800/70 text-rose-100 border border-rose-700/60 text-[11px] font-mono transition-colors shrink-0"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
+          {/* Explanation Output */}
+          {!isLoading && result && (
+            <div className="rounded-xl bg-slate-950/60 border border-slate-800/80 p-4">
+              {renderExplanationMarkdown(result.explanation)}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

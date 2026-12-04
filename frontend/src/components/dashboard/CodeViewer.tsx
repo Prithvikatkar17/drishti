@@ -9,12 +9,14 @@ import {
   AlertCircle,
   FileText,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import { ExtractedFileItem, FilesResponse, ExtractionStatus } from '@/types';
 
 interface CodeViewerProps {
   filesData: FilesResponse;
   onClose: () => void;
+  onExplainFile?: (filePath: string) => void;
 }
 
 // Map language names to a display colour
@@ -61,7 +63,7 @@ function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(k, i)).toFixed(1)} ${['B', 'KB', 'MB'][i]}`;
 }
 
-export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose }) => {
+export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose, onExplainFile }) => {
   const successFiles = useMemo(
     () => filesData.files.filter((f) => f.status === 'success' && f.content !== null),
     [filesData.files]
@@ -231,6 +233,16 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({ filesData, onClose }) =>
                     )}
                     <span>{lineCount} lines</span>
                     <span>{formatBytes(selectedFile.size_bytes)}</span>
+                    {onExplainFile && (
+                      <button
+                        onClick={() => onExplainFile(selectedFile.path)}
+                        className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/70 hover:bg-amber-900/70 text-amber-300 hover:text-amber-200 border border-amber-800/60 transition-colors"
+                        title="Generate AI explanation for this file"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Explain File</span>
+                      </button>
+                    )}
                     <button
                       onClick={handleCopy}
                       className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 transition-colors"

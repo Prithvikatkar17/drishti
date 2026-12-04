@@ -13,6 +13,7 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import {
   AnalyzeRepoResponse,
@@ -23,12 +24,14 @@ interface CodeIntelligenceViewProps {
   data: AnalyzeRepoResponse;
   onClose: () => void;
   onSelectFile?: (filePath: string) => void;
+  onExplainSymbol?: (filePath: string, symbolName: string) => void;
 }
 
 export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
   data,
   onClose,
   onSelectFile,
+  onExplainSymbol,
 }) => {
   const { summary, file_symbols, dependency_graph, owner, repo, ref } = data;
 
@@ -295,6 +298,16 @@ export const CodeIntelligenceView: React.FC<CodeIntelligenceViewProps> = ({
                   <div className="flex items-center gap-2 shrink-0 text-[11px] text-slate-500 ml-2">
                     <span className="truncate max-w-[180px]">{sym.file_path}</span>
                     <span className="text-slate-600">L{sym.start_line}</span>
+                    {onExplainSymbol && sym.symbol_type !== 'import' && (
+                      <button
+                        onClick={() => onExplainSymbol(sym.file_path, sym.name)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-950/60 hover:bg-amber-900/70 text-amber-300 border border-amber-800/50 text-[10px] font-mono transition-colors"
+                        title={`Explain ${sym.name} with AI`}
+                      >
+                        <Sparkles className="w-2.5 h-2.5 text-amber-400" />
+                        <span>Explain</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
