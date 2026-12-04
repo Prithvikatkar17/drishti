@@ -28,6 +28,10 @@ export default function Home() {
     path: string;
     nonce: number;
   } | null>(null);
+  const [requestedTab, setRequestedTab] = useState<{
+    tab: 'architecture';
+    nonce: number;
+  } | null>(null);
 
   const repoInputRef = useRef<HTMLInputElement>(null);
 
@@ -274,6 +278,7 @@ export default function Home() {
                     data={inspectedRepoData}
                     onClear={() => setInspectedRepoData(null)}
                     requestedFile={requestedFile}
+                    requestedTab={requestedTab}
                   />
                 </div>
               )}
@@ -326,6 +331,15 @@ export default function Home() {
           }
           setRequestedFile((prev) => ({
             path: filePath,
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+        }}
+        onOpenArchitecture={() => {
+          if (currentSection !== 'dashboard') {
+            setCurrentSection('dashboard');
+          }
+          setRequestedTab((prev) => ({
+            tab: 'architecture',
             nonce: (prev?.nonce ?? 0) + 1,
           }));
         }}

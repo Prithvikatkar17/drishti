@@ -8,6 +8,9 @@ from app.config import settings
 from app.models.repository import (
     AnalyzeRepoRequest,
     AnalyzeRepoResponse,
+    ArchitectureLayer,
+    ArchitectureRequest,
+    ArchitectureResponse,
     ChunkRepoRequest,
     ChunkRepoResponse,
     CodeChunk,
@@ -1158,6 +1161,213 @@ async def explain_repository_code(payload: ExplainCodeRequest):
         explanation=explanation_text,
         model=model_name,
         processing_time_ms=processing_time_ms,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Phase 8A: AI Repository Architecture Generator
+# ---------------------------------------------------------------------------
+
+_ARCHITECTURE_MANIFEST_NAMES = {
+    "package.json",
+    "pyproject.toml",
+    "requirements.txt",
+    "cargo.toml",
+    "go.mod",
+    "dockerfile",
+    "setup.py",
+}
+
+
+@router.post(
+    "/architecture",
+    response_model=ArchitectureResponse,
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        429: {"model": ErrorResponse},
+        502: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+    summary="Generate structured system architecture overview and Mermaid diagram",
+)
+async def generate_repository_architecture(payload: ArchitectureRequest):
+    """
+    Phase 8A: AI Repository Architecture Generator.
+    Checks SQLite architecture cache first unless force_refresh=True; otherwise
+    extracts README.md, manifests, and top 15 priority source files, computes AST
+    symbols + internal dependency edges, synthesizes architecture JSON via Gemini,
+    caches the result, and returns ArchitectureResponse.
+    """
+    start_time = time.perf_counter()
+
+    github_service = GitHubService()
+    extraction_service = CodeExtractionService()
+    filter_service = FileFilterService()
+    parser_service = ASTParserService()
+    symbol_service = SymbolIndexingService()
+    dependency_service = DependencyAnalysisService()
+    vector_store_service = VectorStoreService()
+    llm_service = LLMService()
+
+    # 1. Parse URL & inspect repository metadata/tree
+    try:
+        owner, repo = GitHubService.parse_repo_url(payload.url)
+        metadata, structure, _ = await github_service.inspect_repository(payload.url)
+    except InvalidRepositoryURLError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except RepositoryNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except RepositoryAccessDeniedError as exc:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
+    except RateLimitExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
+    except GitHubAPIError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+
+    branch = payload.ref or metadata.default_branch or "HEAD"
+
+    # 2. Check SQLite architecture cache
+    if not payload.force_refresh:
+        cached_arch = vector_store_service.get_cached_architecture(owner, repo, branch)
+        if cached_arch is not None:
+            latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            layers = [
+                ArchitectureLayer(**layer)
+                for layer in (cached_arch.get("layers") or [])
+                if isinstance(layer, dict)
+            ]
+            return ArchitectureResponse(
+                owner=owner,
+                repo=repo,
+                branch=branch,
+                architecture_pattern=cached_arch.get("architecture_pattern", "Modular Architecture"),
+                summary=cached_arch.get("summary", ""),
+                layers=layers,
+                data_flow=cached_arch.get("data_flow") or [],
+                mermaid_diagram=cached_arch.get("mermaid_diagram", ""),
+                cached=True,
+                model=cached_arch.get("model", settings.gemini_model),
+                latency_ms=latency_ms,
+            )
+
+    # 3. Select README.md, manifests, and top 15 priority source files
+    blob_paths = [item.path for item in structure.items if item.type == "blob"]
+    readme_paths = [
+        p for p in blob_paths
+        if p.lower() in ("readme.md", "readme.rst", "readme.txt")
+    ][:1]
+    manifest_paths = [
+        p for p in blob_paths
+        if p.split("/")[-1].lower() in _ARCHITECTURE_MANIFEST_NAMES
+    ][:6]
+    priority_sources = filter_service.select_priority_source_files(
+        blob_paths,
+        repo_name=repo,
+        limit=15,
+    )
+    target_paths = list(dict.fromkeys(readme_paths + manifest_paths + priority_sources))
+
+    try:
+        extracted_files = await extraction_service.extract_files(
+            owner=owner,
+            repo=repo,
+            file_paths=target_paths,
+            ref=branch,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Source extraction failed during architecture generation: {str(exc)}",
+        )
+
+    # 4. Separate README/manifests and run AST + Dependency analysis on source files
+    readme_text: Optional[str] = None
+    manifests: dict[str, str] = {}
+    file_symbols_list = []
+    top_symbols: List[str] = []
+
+    for ef in extracted_files:
+        if ef.status != ExtractionStatus.SUCCESS or ef.content is None:
+            continue
+        lower_name = ef.path.split("/")[-1].lower()
+        if ef.path in readme_paths:
+            readme_text = ef.content
+        elif ef.path in manifest_paths or lower_name in _ARCHITECTURE_MANIFEST_NAMES:
+            manifests[ef.path] = ef.content
+        elif filter_service.is_source_file(ef.path):
+            lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
+            parse_res = parser_service.parse_source(
+                source_code=ef.content,
+                language=lang,
+                file_path=ef.path,
+            )
+            fs = symbol_service.extract_symbols(parse_res, ef.path)
+            file_symbols_list.append(fs)
+            for sym in fs.symbols:
+                if sym.symbol_type.lower() not in ("import", "export"):
+                    top_symbols.append(f"{sym.name} ({sym.symbol_type}) in {ef.path}")
+
+    dep_graph = dependency_service.analyze_dependencies(
+        file_symbols_list=file_symbols_list,
+        all_repo_file_paths=blob_paths,
+    )
+    dependency_edges = [
+        f"{d.source_file} -> {d.resolved_target_file or d.imported_module}"
+        for d in dep_graph.dependencies
+        if d.dependency_type == "internal" and (d.resolved_target_file or d.imported_module)
+    ]
+
+    # 5. Synthesize architecture via Gemini
+    try:
+        arch_data, model_used = await llm_service.generate_architecture(
+            repo_identifier=f"{owner}/{repo}",
+            branch=branch,
+            description=metadata.description,
+            language=metadata.language,
+            tree_summary=blob_paths[:80],
+            readme_text=readme_text,
+            manifests=manifests,
+            top_symbols=top_symbols[:40],
+            dependency_edges=dependency_edges[:40],
+        )
+    except LLMNotConfiguredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+        )
+    except LLMProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"LLM Provider Error: {str(exc)}",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Architecture generation failure: {str(exc)}",
+        )
+
+    # 6. Persist to SQLite cache
+    cache_payload = {**arch_data, "model": model_used}
+    vector_store_service.save_cached_architecture(owner, repo, branch, cache_payload)
+
+    latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+    layers = [ArchitectureLayer(**layer) for layer in arch_data.get("layers", [])]
+
+    return ArchitectureResponse(
+        owner=owner,
+        repo=repo,
+        branch=branch,
+        architecture_pattern=arch_data["architecture_pattern"],
+        summary=arch_data["summary"],
+        layers=layers,
+        data_flow=arch_data["data_flow"],
+        mermaid_diagram=arch_data["mermaid_diagram"],
+        cached=False,
+        model=model_used,
+        latency_ms=latency_ms,
     )
 
 

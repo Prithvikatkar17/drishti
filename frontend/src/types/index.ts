@@ -431,6 +431,37 @@ export interface ExplainCodeResponse {
   processing_time_ms: number;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 8A: AI Repository Architecture Generator types
+// ---------------------------------------------------------------------------
+
+export interface ArchitectureRequest {
+  url: string;
+  ref?: string | null;
+  force_refresh?: boolean;
+}
+
+export interface ArchitectureLayer {
+  name: string;
+  responsibility: string;
+  technologies: string[];
+  key_files: string[];
+}
+
+export interface ArchitectureResponse {
+  owner: string;
+  repo: string;
+  branch: string;
+  architecture_pattern: string;
+  summary: string;
+  layers: ArchitectureLayer[];
+  data_flow: string[];
+  mermaid_diagram: string;
+  cached: boolean;
+  model: string;
+  latency_ms: number;
+}
+
 
 
 

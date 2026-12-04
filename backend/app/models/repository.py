@@ -702,6 +702,50 @@ class ExplainCodeResponse(BaseModel):
     processing_time_ms: float = Field(..., description="Total execution time in milliseconds")
 
 
+# ---------------------------------------------------------------------------
+# Phase 8A: AI Repository Architecture Generator Models
+# ---------------------------------------------------------------------------
+
+class ArchitectureRequest(BaseModel):
+    """Request body for POST /api/repositories/architecture."""
+    url: str = Field(
+        ...,
+        description="GitHub repository URL or owner/repo shorthand",
+        examples=["https://github.com/fastapi/fastapi", "pallets/click"],
+    )
+    ref: Optional[str] = Field(
+        None,
+        description="Optional Git ref (branch, tag, or commit SHA). Defaults to default branch.",
+    )
+    force_refresh: bool = Field(
+        False,
+        description="If true, bypass SQLite architecture cache and regenerate via Gemini.",
+    )
+
+
+class ArchitectureLayer(BaseModel):
+    """Single architectural layer identified in a repository."""
+    name: str = Field(..., description="Layer name (e.g. Frontend Client, API Layer)")
+    responsibility: str = Field(..., description="Primary responsibility of this layer")
+    technologies: List[str] = Field(default_factory=list, description="Key frameworks/libraries")
+    key_files: List[str] = Field(default_factory=list, description="Representative repository file paths")
+
+
+class ArchitectureResponse(BaseModel):
+    """Response body for POST /api/repositories/architecture."""
+    owner: str = Field(..., description="Repository owner")
+    repo: str = Field(..., description="Repository name")
+    branch: str = Field(..., description="Resolved Git branch or ref")
+    architecture_pattern: str = Field(..., description="High-level architectural pattern")
+    summary: str = Field(..., description="Concise architectural overview")
+    layers: List[ArchitectureLayer] = Field(default_factory=list, description="Detected architectural layers")
+    data_flow: List[str] = Field(default_factory=list, description="Ordered request/data flow steps")
+    mermaid_diagram: str = Field(..., description="Mermaid flowchart definition without code fences")
+    cached: bool = Field(False, description="True if served from SQLite architecture cache")
+    model: str = Field(..., description="LLM model used for synthesis")
+    latency_ms: float = Field(..., description="Total endpoint execution time in milliseconds")
+
+
 
 
 

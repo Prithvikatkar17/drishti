@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import json
 import logging
 import os
 import re
@@ -128,6 +129,17 @@ class VectorStoreService:
             conn.execute("""
                 CREATE INDEX IF NOT EXISTS idx_vm_content_hash
                 ON vector_metadata (content_hash);
+            """)
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS repository_architectures (
+                    repo_owner TEXT NOT NULL,
+                    repo_name TEXT NOT NULL,
+                    branch TEXT NOT NULL,
+                    architecture_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (repo_owner, repo_name, branch)
+                );
             """)
 
             # Safe schema migration: check if source_code column exists in existing database
@@ -745,6 +757,59 @@ class VectorStoreService:
             m_name,
         )
         return len(stale_ids)
+
+    # ------------------------------------------------------------------
+    # Repository Architecture Cache (Phase 8A)
+    # ------------------------------------------------------------------
+
+    def get_cached_architecture(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        branch: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Retrieve cached architecture JSON dict for (repo_owner, repo_name, branch)."""
+        with self._db_lock, self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT architecture_json
+                FROM repository_architectures
+                WHERE repo_owner = ? AND repo_name = ? AND branch = ?;
+                """,
+                (repo_owner.lower(), repo_name.lower(), branch),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            try:
+                return json.loads(row["architecture_json"])
+            except Exception:
+                return None
+
+    def save_cached_architecture(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        branch: str,
+        architecture_data: Dict[str, Any],
+    ) -> None:
+        """Persist architecture JSON dict for (repo_owner, repo_name, branch)."""
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        payload_json = json.dumps(architecture_data)
+        with self._db_lock, self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO repository_architectures (
+                    repo_owner, repo_name, branch, architecture_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(repo_owner, repo_name, branch) DO UPDATE SET
+                    architecture_json = excluded.architecture_json,
+                    updated_at = excluded.updated_at;
+                """,
+                (repo_owner.lower(), repo_name.lower(), branch, payload_json, now_iso),
+            )
+            conn.commit()
 
     def get_stats(
         self,

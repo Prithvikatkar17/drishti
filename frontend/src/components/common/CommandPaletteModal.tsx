@@ -6,6 +6,7 @@ import {
   FileText,
   ArrowRight,
   X,
+  Network,
 } from 'lucide-react';
 import { GithubIcon } from '@/components/common/GithubIcon';
 import { InspectRepoResponse } from '@/types';
@@ -16,6 +17,7 @@ interface CommandPaletteModalProps {
   onAnalyzeRepo: (url: string) => void;
   activeRepo?: InspectRepoResponse | null;
   onSelectFile?: (filePath: string) => void;
+  onOpenArchitecture?: () => void;
 }
 
 const BENCHMARKS = [
@@ -48,6 +50,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onAnalyzeRepo,
   activeRepo,
   onSelectFile,
+  onOpenArchitecture,
 }) => {
   const [query, setQuery] = useState('');
 
@@ -175,6 +178,30 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   <span>Enter</span>
                   <ArrowRight className="w-3 h-3" />
                 </span>
+              </button>
+            </div>
+          )}
+
+          {/* Active Repository Actions */}
+          {activeRepo && onOpenArchitecture && (
+            <div className="p-2">
+              <div className="px-2 py-1 text-[11px] font-medium text-zinc-500 font-sans">
+                Workspace Actions
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  onClose();
+                  onOpenArchitecture();
+                }}
+                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-md hover:bg-zinc-100 dark:hover:bg-zinc-800/80 text-left text-xs font-sans text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-100 transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Network className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <span className="truncate">Generate Architecture Overview</span>
+                </span>
+                <ArrowRight className="w-3 h-3 text-zinc-400 dark:text-zinc-600 shrink-0" />
               </button>
             </div>
           )}

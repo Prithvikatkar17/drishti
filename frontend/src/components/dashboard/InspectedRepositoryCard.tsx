@@ -24,6 +24,7 @@ import {
   Copy,
   CheckCheck,
   Sparkles,
+  Network,
 } from 'lucide-react';
 import {
   InspectRepoResponse,
@@ -39,6 +40,7 @@ import { CodeEmbeddingView } from './CodeEmbeddingView';
 import { VectorStoreView } from './VectorStoreView';
 import { SemanticSearchView } from './SemanticSearchView';
 import { AskRepoView } from './AskRepoView';
+import { ArchitectureView } from './ArchitectureView';
 import { CodeExplanationModal } from './CodeExplanationModal';
 
 interface InspectedRepositoryCardProps {
@@ -49,9 +51,13 @@ interface InspectedRepositoryCardProps {
     lineRange?: { start: number; end: number };
     nonce: number;
   } | null;
+  requestedTab?: {
+    tab: WorkspaceTab;
+    nonce: number;
+  } | null;
 }
 
-type WorkspaceTab = 'code' | 'intelligence' | 'search' | 'ask' | 'index';
+type WorkspaceTab = 'code' | 'intelligence' | 'architecture' | 'search' | 'ask' | 'index';
 type IndexInspectorPanel = 'none' | 'chunks' | 'embeddings';
 
 interface TreeNode {
@@ -131,6 +137,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   data,
   onClear,
   requestedFile,
+  requestedTab,
 }) => {
   const { metadata, structure } = data;
 
@@ -367,6 +374,14 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
     return () => clearTimeout(timer);
   }, [requestedFile, openFileInCodeViewer]);
 
+  useEffect(() => {
+    if (!requestedTab) return;
+    const timer = setTimeout(() => {
+      setWorkspaceTab(requestedTab.tab);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [requestedTab]);
+
   const handleTabChange = (tab: WorkspaceTab) => {
     setWorkspaceTab(tab);
     if (tab === 'intelligence' && !intelligenceData && !isAnalyzingCode) {
@@ -432,6 +447,7 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
   }[] = [
     { id: 'code', label: 'Code & Files', icon: <Code2 className="w-3.5 h-3.5" /> },
     { id: 'intelligence', label: 'AST & Dependencies', icon: <BrainCircuit className="w-3.5 h-3.5" /> },
+    { id: 'architecture', label: 'Architecture', icon: <Network className="w-3.5 h-3.5" /> },
     { id: 'search', label: 'Semantic Search', icon: <SearchCode className="w-3.5 h-3.5" /> },
     { id: 'ask', label: 'Ask AI', icon: <MessageSquareCode className="w-3.5 h-3.5" /> },
     { id: 'index', label: 'Vector Index', icon: <Database className="w-3.5 h-3.5" /> },
@@ -926,6 +942,17 @@ export const InspectedRepositoryCard: React.FC<InspectedRepositoryCardProps> = (
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB: AI Architecture */}
+        {workspaceTab === 'architecture' && (
+          <ArchitectureView
+            owner={metadata.owner}
+            repo={metadata.name}
+            repoUrl={metadata.html_url}
+            defaultBranch={metadata.default_branch}
+            onSelectFile={(path) => openFileInCodeViewer(path)}
+          />
         )}
 
         {/* TAB 3: Semantic Search */}

@@ -7,7 +7,9 @@ Follows zero-package-bloat constraint (pure httpx).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -94,6 +96,7 @@ class LLMService:
         not_configured_message: str = (
             "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI features."
         ),
+        response_mime_type: Optional[str] = None,
     ) -> Tuple[str, str]:
         """
         Shared Gemini generateContent helper with x-goog-api-key header auth
@@ -101,6 +104,14 @@ class LLMService:
         """
         if not self.api_key or not self.api_key.strip():
             raise LLMNotConfiguredError(not_configured_message)
+
+        gen_config: Dict[str, Any] = {
+            "temperature": 0.2,
+            "topP": 0.95,
+            "maxOutputTokens": 2048,
+        }
+        if response_mime_type:
+            gen_config["responseMimeType"] = response_mime_type
 
         request_body = {
             "systemInstruction": {
@@ -112,14 +123,8 @@ class LLMService:
                     "parts": [{"text": user_prompt}]
                 }
             ],
-            "generationConfig": {
-                "temperature": 0.2,
-                "topP": 0.95,
-                "maxOutputTokens": 2048,
-            },
+            "generationConfig": gen_config,
         }
-
-        endpoint_url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
 
         headers = {
             "Content-Type": "application/json",
@@ -128,42 +133,78 @@ class LLMService:
 
         max_retries = 2
         backoff_delays = [1.0, 2.0]
+        retryable_statuses = (429, 503, 504)
+
+        fallback_raw = getattr(settings, "GEMINI_FALLBACK_MODEL", None)
+        fallback_model = fallback_raw.strip() if isinstance(fallback_raw, str) and fallback_raw.strip() else None
+
+        models_to_try: List[str] = [self.model]
+        if fallback_model and fallback_model != self.model:
+            models_to_try.append(fallback_model)
+
+        used_model = self.model
+        data: Dict[str, Any] = {}
 
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                for attempt in range(max_retries + 1):
-                    response = await client.post(
-                        endpoint_url,
-                        json=request_body,
-                        headers=headers,
+                for model_idx, current_model in enumerate(models_to_try):
+                    has_fallback = model_idx < len(models_to_try) - 1
+                    current_url = (
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{current_model}:generateContent"
                     )
+                    attempts_for_model = (max_retries + 1) if model_idx == 0 else 1
+                    model_succeeded = False
 
-                    if response.status_code == 200:
-                        data = response.json()
-                        break
-
-                    # Check for transient retryable status codes (503 Service Unavailable, 429 Too Many Requests)
-                    if response.status_code in (503, 429) and attempt < max_retries:
-                        delay = backoff_delays[attempt]
-                        logger.warning(
-                            "Gemini API returned retryable status %d on attempt %d/%d. Retrying in %.1fs...",
-                            response.status_code,
-                            attempt + 1,
-                            max_retries + 1,
-                            delay,
+                    for attempt in range(attempts_for_model):
+                        response = await client.post(
+                            current_url,
+                            json=request_body,
+                            headers=headers,
                         )
-                        await asyncio.sleep(delay)
-                        continue
 
-                    err_text = response.text
-                    logger.error(
-                        "Gemini API call failed with status %d: %s",
-                        response.status_code,
-                        err_text,
-                    )
-                    raise LLMProviderError(
-                        f"Gemini API returned status {response.status_code}: {err_text[:300]}"
-                    )
+                        if response.status_code == 200:
+                            data = response.json()
+                            used_model = current_model
+                            model_succeeded = True
+                            break
+
+                        if response.status_code in retryable_statuses:
+                            if attempt < attempts_for_model - 1:
+                                delay = backoff_delays[attempt]
+                                logger.warning(
+                                    "Gemini API (%s) returned retryable status %d on attempt %d/%d. Retrying in %.1fs...",
+                                    current_model,
+                                    response.status_code,
+                                    attempt + 1,
+                                    attempts_for_model,
+                                    delay,
+                                )
+                                await asyncio.sleep(delay)
+                                continue
+
+                            if has_fallback:
+                                logger.warning(
+                                    "Primary model '%s' failed with status %d after %d attempts; falling back to '%s'.",
+                                    current_model,
+                                    response.status_code,
+                                    attempts_for_model,
+                                    models_to_try[model_idx + 1],
+                                )
+                                break
+
+                        err_text = response.text
+                        logger.error(
+                            "Gemini API call (%s) failed with status %d: %s",
+                            current_model,
+                            response.status_code,
+                            err_text,
+                        )
+                        raise LLMProviderError(
+                            f"Gemini API returned status {response.status_code}: {err_text[:300]}"
+                        )
+
+                    if model_succeeded:
+                        break
 
         except httpx.TimeoutException as exc:
             logger.error("Gemini API request timed out after %s seconds: %s", self.timeout_seconds, exc)
@@ -193,7 +234,7 @@ class LLMService:
             if not answer_text:
                 raise LLMProviderError("Gemini returned an empty text response.")
 
-            return answer_text, self.model
+            return answer_text, used_model
 
         except (KeyError, IndexError, TypeError) as exc:
             logger.error("Malformed Gemini API response format: %s", data)
@@ -319,3 +360,115 @@ class LLMService:
                 "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI Code Explanations."
             ),
         )
+
+    async def generate_architecture(
+        self,
+        repo_identifier: str,
+        branch: str,
+        description: Optional[str] = None,
+        language: Optional[str] = None,
+        tree_summary: Optional[List[str]] = None,
+        readme_text: Optional[str] = None,
+        manifests: Optional[Dict[str, str]] = None,
+        top_symbols: Optional[List[str]] = None,
+        dependency_edges: Optional[List[str]] = None,
+    ) -> Tuple[Dict[str, Any], str]:
+        """
+        Synthesize a structured system architecture overview and Mermaid flowchart
+        for a repository using Gemini REST API.
+        """
+        system_instruction = (
+            "You are DRISHTI System Architect, an expert principal software engineer analyzing a GitHub repository.\n"
+            "Return ONLY a valid JSON object matching this exact schema (no markdown wrappers outside JSON):\n"
+            "{\n"
+            '  "architecture_pattern": "string (e.g. Layered Modular Monolith, Microkernel CLI, Client-Server Web App)",\n'
+            '  "summary": "string (2-4 concise sentences describing the system architecture)",\n'
+            '  "layers": [\n'
+            "    {\n"
+            '      "name": "string",\n'
+            '      "responsibility": "string",\n'
+            '      "technologies": ["string"],\n'
+            '      "key_files": ["exact/repo/path"]\n'
+            "    }\n"
+            "  ],\n"
+            '  "data_flow": ["1. Step one...", "2. Step two..."],\n'
+            '  "mermaid_diagram": "flowchart TD\\n    A[\\"Node Label\\"] --> B[\\"Next Node\\"]"\n'
+            "}\n\n"
+            "Strict Grounding & Mermaid Rules:\n"
+            "1. Only reference file paths, technologies, and modules supported by the provided tree, manifests, README, symbols, or dependencies.\n"
+            "2. For mermaid_diagram: use `flowchart TD` or `flowchart LR` ONLY. Wrap EVERY node label in double quotes (e.g. `UI[\"Next.js Frontend\"]`). Never include markdown code fences (```) inside `mermaid_diagram`.\n"
+            "3. Keep node IDs simple alphanumeric (e.g. UI, API, DB, AST) and avoid HTML tags.\n"
+        )
+
+        sections: List[str] = [
+            f"Repository: {repo_identifier} (branch: {branch})",
+            f"Primary Language: {language or 'Unknown'}",
+        ]
+        if description:
+            sections.append(f"Description: {description}")
+        if tree_summary:
+            sections.append("Directory & File Sample:\n" + "\n".join(f"- {p}" for p in tree_summary[:80]))
+        if readme_text and readme_text.strip():
+            truncated_readme = readme_text.strip()[:4000]
+            sections.append(f"README.md (truncated):\n{truncated_readme}")
+        if manifests:
+            manifest_blocks = [
+                f"--- {name} ---\n{content[:1200]}"
+                for name, content in manifests.items()
+                if content and content.strip()
+            ]
+            if manifest_blocks:
+                sections.append("Manifest Snippets:\n" + "\n\n".join(manifest_blocks))
+        if top_symbols:
+            sections.append("Top AST Symbols:\n" + "\n".join(f"- {s}" for s in top_symbols[:40]))
+        if dependency_edges:
+            sections.append("Internal Dependency Edges:\n" + "\n".join(f"- {e}" for e in dependency_edges[:40]))
+
+        user_prompt = "\n\n".join(sections)
+
+        raw_text, model_used = await self._call_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            not_configured_message=(
+                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI Architecture Generation."
+            ),
+            response_mime_type="application/json",
+        )
+
+        cleaned = raw_text.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```(?:json)?\s*\n?", "", cleaned)
+            cleaned = re.sub(r"\n?```\s*$", "", cleaned).strip()
+
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            logger.error("Gemini returned invalid JSON for architecture: %s", cleaned[:300])
+            raise LLMProviderError(f"Gemini returned invalid JSON for architecture: {exc}") from exc
+
+        if not isinstance(parsed, dict):
+            raise LLMProviderError("Gemini architecture response was not a JSON object.")
+
+        mermaid_raw = str(parsed.get("mermaid_diagram", "")).strip()
+        if mermaid_raw.startswith("```"):
+            mermaid_raw = re.sub(r"^```(?:mermaid)?\s*\n?", "", mermaid_raw)
+            mermaid_raw = re.sub(r"\n?```\s*$", "", mermaid_raw).strip()
+
+        layers_out: List[Dict[str, Any]] = []
+        for layer in parsed.get("layers", []) or []:
+            if isinstance(layer, dict):
+                layers_out.append({
+                    "name": str(layer.get("name", "Layer")),
+                    "responsibility": str(layer.get("responsibility", "")),
+                    "technologies": [str(t) for t in (layer.get("technologies") or [])],
+                    "key_files": [str(f) for f in (layer.get("key_files") or [])],
+                })
+
+        result = {
+            "architecture_pattern": str(parsed.get("architecture_pattern", "Modular Architecture")),
+            "summary": str(parsed.get("summary", "")),
+            "layers": layers_out,
+            "data_flow": [str(step) for step in (parsed.get("data_flow") or [])],
+            "mermaid_diagram": mermaid_raw or 'flowchart TD\n    Repo["Repository"] --> Core["Core Modules"]',
+        }
+        return result, model_used

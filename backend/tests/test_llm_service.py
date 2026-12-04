@@ -202,6 +202,48 @@ async def test_llm_service_retry_transient_503_success():
 
 
 @pytest.mark.asyncio
+async def test_llm_service_fallback_model_on_503(monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+    service = LLMService(api_key="AIzaSyFakeKey123", model="gemini-3.5-flash-lite")
+
+    resp_503 = httpx.Response(
+        status_code=503,
+        text="Primary model overloaded.",
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com"),
+    )
+    resp_200 = httpx.Response(
+        status_code=200,
+        json={
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [{"text": "Answer served by fallback model."}]
+                    }
+                }
+            ]
+        },
+        request=httpx.Request("POST", "https://generativelanguage.googleapis.com"),
+    )
+
+    with patch(
+        "httpx.AsyncClient.post",
+        new_callable=AsyncMock,
+        side_effect=[resp_503, resp_503, resp_503, resp_200],
+    ) as mock_post, patch("asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+        answer, model = await service.generate_answer(
+            repo_identifier="test/repo",
+            question="query",
+            chunks=[{"file_path": "a.py", "source_code": "pass"}],
+        )
+
+    assert answer == "Answer served by fallback model."
+    assert model == "gemini-2.5-flash-lite"
+    assert mock_post.call_count == 4
+    assert "gemini-2.5-flash-lite:generateContent" in mock_post.call_args_list[-1].args[0]
+    assert mock_sleep.await_count == 2
+
+
+@pytest.mark.asyncio
 async def test_explain_code_missing_api_key_raises_error(monkeypatch):
     monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
     service = LLMService(api_key="")

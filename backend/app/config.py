@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     # Phase 6B: Gemini RAG & LLM settings
     GEMINI_API_KEY: Optional[str] = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FALLBACK_MODEL: Optional[str] = "gemini-2.5-flash-lite"
     LLM_TIMEOUT_SECONDS: float = 30.0
     RAG_MAX_CONTEXT_CHARS: int = 24000
 
