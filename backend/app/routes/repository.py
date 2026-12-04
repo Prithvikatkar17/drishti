@@ -37,6 +37,7 @@ from app.models.repository import (
     VectorStatsResponse,
 )
 from app.services.ast_parser_service import ASTParserService
+from app.services.architecture_service import ArchitectureService
 from app.services.code_chunking_service import CodeChunkingService
 from app.services.embedding_service import EmbeddingService, ModelLoadingError
 from app.services.vector_store_service import (
@@ -427,7 +428,7 @@ async def analyze_repository(payload: AnalyzeRepoRequest):
     # 7. Aggregate symbol summary
     summary = symbol_service.summarize_symbols(file_symbols_list)
 
-    return AnalyzeRepoResponse(
+    response = AnalyzeRepoResponse(
         owner=owner,
         repo=repo,
         ref=ref,
@@ -437,6 +438,14 @@ async def analyze_repository(payload: AnalyzeRepoRequest):
         analyzed_files_count=analyzed_count,
         skipped_files_count=skipped_count,
     )
+
+    if not payload.file_paths:
+        try:
+            VectorStoreService().save_cached_analysis(owner, repo, ref, response.model_dump())
+        except Exception:
+            pass
+
+    return response
 
 
 # ---------------------------------------------------------------------------
@@ -1195,11 +1204,9 @@ _ARCHITECTURE_MANIFEST_NAMES = {
 )
 async def generate_repository_architecture(payload: ArchitectureRequest):
     """
-    Phase 8A: AI Repository Architecture Generator.
-    Checks SQLite architecture cache first unless force_refresh=True; otherwise
-    extracts README.md, manifests, and top 15 priority source files, computes AST
-    symbols + internal dependency edges, synthesizes architecture JSON via Gemini,
-    caches the result, and returns ArchitectureResponse.
+    Phase 8A: Dual-Mode AI & Deterministic AST Architecture Generator.
+    Supports diagram_type: 'system' (AI), 'dependency' (deterministic AST, offline),
+    and 'sequence' (AI execution flow), cached in SQLite by (owner, repo, branch, diagram_type).
     """
     start_time = time.perf_counter()
 
@@ -1210,6 +1217,7 @@ async def generate_repository_architecture(payload: ArchitectureRequest):
     symbol_service = SymbolIndexingService()
     dependency_service = DependencyAnalysisService()
     vector_store_service = VectorStoreService()
+    architecture_service = ArchitectureService()
     llm_service = LLMService()
 
     # 1. Parse URL & inspect repository metadata/tree
@@ -1228,10 +1236,13 @@ async def generate_repository_architecture(payload: ArchitectureRequest):
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
 
     branch = payload.ref or metadata.default_branch or "HEAD"
+    diagram_type = payload.diagram_type
 
     # 2. Check SQLite architecture cache
     if not payload.force_refresh:
-        cached_arch = vector_store_service.get_cached_architecture(owner, repo, branch)
+        cached_arch = vector_store_service.get_cached_architecture(
+            owner, repo, branch, diagram_type=diagram_type
+        )
         if cached_arch is not None:
             latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
             layers = [
@@ -1248,13 +1259,104 @@ async def generate_repository_architecture(payload: ArchitectureRequest):
                 layers=layers,
                 data_flow=cached_arch.get("data_flow") or [],
                 mermaid_diagram=cached_arch.get("mermaid_diagram", ""),
+                diagram_type=diagram_type,
+                node_file_map=cached_arch.get("node_file_map") or {},
+                circular_dependencies=cached_arch.get("circular_dependencies") or [],
                 cached=True,
                 model=cached_arch.get("model", settings.gemini_model),
                 latency_ms=latency_ms,
             )
 
-    # 3. Select README.md, manifests, and top 15 priority source files
     blob_paths = [item.path for item in structure.items if item.type == "blob"]
+
+    # 3A. Deterministic AST Dependency Graph mode (offline, no Gemini key needed)
+    if diagram_type == "dependency":
+        cached_analysis_dict = (
+            None
+            if payload.force_refresh
+            else vector_store_service.get_cached_analysis(owner, repo, branch)
+        )
+        if cached_analysis_dict is not None:
+            analysis_obj = AnalyzeRepoResponse(**cached_analysis_dict)
+        else:
+            priority_sources = filter_service.select_priority_source_files(
+                blob_paths,
+                repo_name=repo,
+                limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
+            )
+            try:
+                extracted_files = await extraction_service.extract_files(
+                    owner=owner,
+                    repo=repo,
+                    file_paths=priority_sources,
+                    ref=branch,
+                )
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Source extraction failed during AST dependency diagram generation: {str(exc)}",
+                )
+
+            file_symbols_list = []
+            analyzed_count = 0
+            skipped_count = 0
+            for ef in extracted_files:
+                if ef.status == ExtractionStatus.SUCCESS and ef.content is not None:
+                    lang = ef.language or filter_service.detect_language(ef.path) or "Unknown"
+                    parse_res = parser_service.parse_source(
+                        source_code=ef.content,
+                        language=lang,
+                        file_path=ef.path,
+                    )
+                    file_symbols_list.append(symbol_service.extract_symbols(parse_res, ef.path))
+                    analyzed_count += 1
+                else:
+                    skipped_count += 1
+
+            dep_graph = dependency_service.analyze_dependencies(
+                file_symbols_list=file_symbols_list,
+                all_repo_file_paths=blob_paths,
+            )
+            sym_summary = symbol_service.summarize_symbols(file_symbols_list)
+            analysis_obj = AnalyzeRepoResponse(
+                owner=owner,
+                repo=repo,
+                ref=branch,
+                summary=sym_summary,
+                file_symbols=file_symbols_list,
+                dependency_graph=dep_graph,
+                analyzed_files_count=analyzed_count,
+                skipped_files_count=skipped_count,
+            )
+            vector_store_service.save_cached_analysis(owner, repo, branch, analysis_obj.model_dump())
+
+        dep_arch = architecture_service.build_dependency_diagram(analysis_obj)
+        model_used = "deterministic-ast"
+        cache_payload = {**dep_arch, "model": model_used}
+        vector_store_service.save_cached_architecture(
+            owner, repo, branch, cache_payload, diagram_type="dependency"
+        )
+
+        latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+        layers = [ArchitectureLayer(**layer) for layer in dep_arch.get("layers", [])]
+        return ArchitectureResponse(
+            owner=owner,
+            repo=repo,
+            branch=branch,
+            architecture_pattern=dep_arch["architecture_pattern"],
+            summary=dep_arch["summary"],
+            layers=layers,
+            data_flow=dep_arch["data_flow"],
+            mermaid_diagram=dep_arch["mermaid_diagram"],
+            diagram_type="dependency",
+            node_file_map=dep_arch.get("node_file_map", {}),
+            circular_dependencies=dep_arch.get("circular_dependencies", []),
+            cached=False,
+            model=model_used,
+            latency_ms=latency_ms,
+        )
+
+    # 3B. AI Modes ('system' or 'sequence'): Select README.md, manifests, and top 15 priority source files
     readme_paths = [
         p for p in blob_paths
         if p.lower() in ("readme.md", "readme.rst", "readme.txt")
@@ -1320,19 +1422,30 @@ async def generate_repository_architecture(payload: ArchitectureRequest):
         if d.dependency_type == "internal" and (d.resolved_target_file or d.imported_module)
     ]
 
-    # 5. Synthesize architecture via Gemini
+    # 5. Synthesize architecture or sequence diagram via Gemini
     try:
-        arch_data, model_used = await llm_service.generate_architecture(
-            repo_identifier=f"{owner}/{repo}",
-            branch=branch,
-            description=metadata.description,
-            language=metadata.language,
-            tree_summary=blob_paths[:80],
-            readme_text=readme_text,
-            manifests=manifests,
-            top_symbols=top_symbols[:40],
-            dependency_edges=dependency_edges[:40],
-        )
+        if diagram_type == "sequence":
+            arch_data, model_used = await llm_service.generate_sequence_diagram(
+                repo_identifier=f"{owner}/{repo}",
+                branch=branch,
+                description=metadata.description,
+                language=metadata.language,
+                readme_text=readme_text,
+                top_symbols=top_symbols[:40],
+                dependency_edges=dependency_edges[:40],
+            )
+        else:
+            arch_data, model_used = await llm_service.generate_architecture(
+                repo_identifier=f"{owner}/{repo}",
+                branch=branch,
+                description=metadata.description,
+                language=metadata.language,
+                tree_summary=blob_paths[:80],
+                readme_text=readme_text,
+                manifests=manifests,
+                top_symbols=top_symbols[:40],
+                dependency_edges=dependency_edges[:40],
+            )
     except LLMNotConfiguredError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1351,7 +1464,9 @@ async def generate_repository_architecture(payload: ArchitectureRequest):
 
     # 6. Persist to SQLite cache
     cache_payload = {**arch_data, "model": model_used}
-    vector_store_service.save_cached_architecture(owner, repo, branch, cache_payload)
+    vector_store_service.save_cached_architecture(
+        owner, repo, branch, cache_payload, diagram_type=diagram_type
+    )
 
     latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
     layers = [ArchitectureLayer(**layer) for layer in arch_data.get("layers", [])]
@@ -1365,6 +1480,9 @@ async def generate_repository_architecture(payload: ArchitectureRequest):
         layers=layers,
         data_flow=arch_data["data_flow"],
         mermaid_diagram=arch_data["mermaid_diagram"],
+        diagram_type=diagram_type,
+        node_file_map={},
+        circular_dependencies=[],
         cached=False,
         model=model_used,
         latency_ms=latency_ms,

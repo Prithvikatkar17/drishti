@@ -472,3 +472,101 @@ class LLMService:
             "mermaid_diagram": mermaid_raw or 'flowchart TD\n    Repo["Repository"] --> Core["Core Modules"]',
         }
         return result, model_used
+
+    async def generate_sequence_diagram(
+        self,
+        repo_identifier: str,
+        branch: str,
+        description: Optional[str] = None,
+        language: Optional[str] = None,
+        readme_text: Optional[str] = None,
+        top_symbols: Optional[List[str]] = None,
+        dependency_edges: Optional[List[str]] = None,
+    ) -> Tuple[Dict[str, Any], str]:
+        """
+        Synthesize a Mermaid sequenceDiagram showing core request/execution flow
+        across real entrypoints, classes, and modules using Gemini REST API.
+        """
+        system_instruction = (
+            "You are DRISHTI System Architect, an expert principal software engineer tracing execution flow in a GitHub repository.\n"
+            "Return ONLY a valid JSON object matching this exact schema (no markdown wrappers outside JSON):\n"
+            "{\n"
+            '  "architecture_pattern": "Request & Execution Sequence",\n'
+            '  "summary": "string (2-3 concise sentences summarizing the primary runtime execution flow)",\n'
+            '  "layers": [\n'
+            "    {\n"
+            '      "name": "string (participant/component name)",\n'
+            '      "responsibility": "string",\n'
+            '      "technologies": ["string"],\n'
+            '      "key_files": ["exact/repo/path"]\n'
+            "    }\n"
+            "  ],\n"
+            '  "data_flow": ["1. Step one...", "2. Step two..."],\n'
+            '  "mermaid_diagram": "sequenceDiagram\\n    participant Client\\n    Client->>Router: request()"\n'
+            "}\n\n"
+            "Strict Grounding & Mermaid Rules:\n"
+            "1. Base participants and calls strictly on the provided symbols, dependency edges, and README. Never invent unseen classes or files.\n"
+            "2. For mermaid_diagram: start with `sequenceDiagram` on line 1. Use clean alphanumeric participant IDs (with optional `as \"Label\"`), `->>` / `-->>` arrows, and NO markdown code fences (```).\n"
+        )
+
+        sections: List[str] = [
+            f"Repository: {repo_identifier} (branch: {branch})",
+            f"Primary Language: {language or 'Unknown'}",
+        ]
+        if description:
+            sections.append(f"Description: {description}")
+        if readme_text and readme_text.strip():
+            sections.append(f"README.md (truncated):\n{readme_text.strip()[:3000]}")
+        if top_symbols:
+            sections.append("Top AST Symbols:\n" + "\n".join(f"- {s}" for s in top_symbols[:40]))
+        if dependency_edges:
+            sections.append("Internal Dependency Edges:\n" + "\n".join(f"- {e}" for e in dependency_edges[:40]))
+
+        user_prompt = "\n\n".join(sections)
+
+        raw_text, model_used = await self._call_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            not_configured_message=(
+                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI Sequence Diagrams."
+            ),
+            response_mime_type="application/json",
+        )
+
+        cleaned = raw_text.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```(?:json)?\s*\n?", "", cleaned)
+            cleaned = re.sub(r"\n?```\s*$", "", cleaned).strip()
+
+        try:
+            parsed = json.loads(cleaned)
+        except json.JSONDecodeError as exc:
+            logger.error("Gemini returned invalid JSON for sequence diagram: %s", cleaned[:300])
+            raise LLMProviderError(f"Gemini returned invalid JSON for sequence diagram: {exc}") from exc
+
+        if not isinstance(parsed, dict):
+            raise LLMProviderError("Gemini sequence diagram response was not a JSON object.")
+
+        mermaid_raw = str(parsed.get("mermaid_diagram", "")).strip()
+        if mermaid_raw.startswith("```"):
+            mermaid_raw = re.sub(r"^```(?:mermaid)?\s*\n?", "", mermaid_raw)
+            mermaid_raw = re.sub(r"\n?```\s*$", "", mermaid_raw).strip()
+
+        layers_out: List[Dict[str, Any]] = []
+        for layer in parsed.get("layers", []) or []:
+            if isinstance(layer, dict):
+                layers_out.append({
+                    "name": str(layer.get("name", "Component")),
+                    "responsibility": str(layer.get("responsibility", "")),
+                    "technologies": [str(t) for t in (layer.get("technologies") or [])],
+                    "key_files": [str(f) for f in (layer.get("key_files") or [])],
+                })
+
+        result = {
+            "architecture_pattern": str(parsed.get("architecture_pattern", "Request & Execution Sequence")),
+            "summary": str(parsed.get("summary", "")),
+            "layers": layers_out,
+            "data_flow": [str(step) for step in (parsed.get("data_flow") or [])],
+            "mermaid_diagram": mermaid_raw or "sequenceDiagram\n    participant Client\n    participant Core\n    Client->>Core: execute()",
+        }
+        return result, model_used

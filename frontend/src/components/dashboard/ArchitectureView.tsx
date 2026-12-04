@@ -6,6 +6,7 @@ import {
   RefreshCw,
   Loader2,
   AlertCircle,
+  AlertTriangle,
   Copy,
   Check,
   Code2,
@@ -16,8 +17,11 @@ import {
   Clock,
   Database,
   Download,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
-import { ArchitectureResponse } from '@/types';
+import { ArchitectureDiagramType, ArchitectureResponse } from '@/types';
 
 interface ArchitectureViewProps {
   owner: string;
@@ -26,6 +30,28 @@ interface ArchitectureViewProps {
   defaultBranch?: string;
   onSelectFile?: (filePath: string) => void;
 }
+
+const DIAGRAM_MODES: {
+  id: ArchitectureDiagramType;
+  label: string;
+  subtitle: string;
+}[] = [
+  {
+    id: 'system',
+    label: 'System Architecture (AI)',
+    subtitle: 'High-level layers, technologies & system topology',
+  },
+  {
+    id: 'dependency',
+    label: 'AST Dependency Graph (Instant)',
+    subtitle: 'Deterministic Tree-sitter imports & cycle detection (offline)',
+  },
+  {
+    id: 'sequence',
+    label: 'Execution Sequence (AI)',
+    subtitle: 'Runtime request & control-flow sequence diagram',
+  },
+];
 
 export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
   owner,
@@ -37,7 +63,10 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
   const rawId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
-  const [architecture, setArchitecture] = useState<ArchitectureResponse | null>(null);
+  const [diagramType, setDiagramType] = useState<ArchitectureDiagramType>('system');
+  const [resultsByMode, setResultsByMode] = useState<
+    Partial<Record<ArchitectureDiagramType, ArchitectureResponse>>
+  >({});
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'rendered' | 'source'>('rendered');
@@ -46,8 +75,11 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
   const [copiedMmd, setCopiedMmd] = useState(false);
   const [exportFeedback, setExportFeedback] = useState<'md' | 'svg' | 'png' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<number>(1);
   const [isDark, setIsDark] = useState(false);
   const diagramContainerRef = useRef<HTMLDivElement>(null);
+
+  const architecture = resultsByMode[diagramType] ?? null;
 
   // Sync Mermaid theme with root `.dark` class
   useEffect(() => {
@@ -67,7 +99,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
   }, []);
 
   const handleGenerate = useCallback(
-    async (forceRefresh = false) => {
+    async (targetMode: ArchitectureDiagramType, forceRefresh = false) => {
       setIsLoading(true);
       setError(null);
 
@@ -79,6 +111,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             url: repoUrl,
             ref: defaultBranch || null,
             force_refresh: forceRefresh,
+            diagram_type: targetMode,
           }),
         });
 
@@ -89,7 +122,9 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           );
         }
 
-        setArchitecture(data as ArchitectureResponse);
+        const typed = data as ArchitectureResponse;
+        setResultsByMode((prev) => ({ ...prev, [targetMode]: typed }));
+        setZoom(1);
       } catch (err: unknown) {
         const msg =
           err instanceof Error
@@ -102,6 +137,15 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
     },
     [API_BASE, repoUrl, defaultBranch]
   );
+
+  const handleSelectMode = (nextMode: ArchitectureDiagramType) => {
+    setDiagramType(nextMode);
+    setError(null);
+    setZoom(1);
+    if (nextMode === 'dependency' && !resultsByMode.dependency && !isLoading) {
+      void handleGenerate('dependency', false);
+    }
+  };
 
   // Render Mermaid diagram whenever diagram or theme changes
   useEffect(() => {
@@ -144,7 +188,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               },
         });
 
-        const uniqueId = `arch-${rawId}-${Date.now()}`;
+        const uniqueId = `arch-${rawId}-${diagramType}-${Date.now()}`;
         const { svg } = await mermaid.render(uniqueId, architecture.mermaid_diagram);
         if (!cancelled) {
           setMermaidSvg(svg);
@@ -164,7 +208,51 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [architecture?.mermaid_diagram, isDark, rawId]);
+  }, [architecture?.mermaid_diagram, diagramType, isDark, rawId]);
+
+  // Attach click-to-open handlers on rendered Mermaid SVG `<g class="node">` elements
+  useEffect(() => {
+    const container = diagramContainerRef.current;
+    const nodeFileMap = architecture?.node_file_map;
+    if (!container || !mermaidSvg || !nodeFileMap || !onSelectFile) return;
+
+    const nodeKeys = Object.keys(nodeFileMap);
+    if (nodeKeys.length === 0) return;
+
+    const cleanups: (() => void)[] = [];
+    const nodeGroups = container.querySelectorAll<SVGGElement>('g.node');
+
+    nodeGroups.forEach((group) => {
+      const domId = group.id || '';
+      const dataId = group.getAttribute('data-id') || '';
+      const matchedKey = nodeKeys.find(
+        (key) =>
+          dataId === key ||
+          domId === key ||
+          domId.startsWith(`flowchart-${key}-`) ||
+          domId.includes(`-${key}-`)
+      );
+      if (!matchedKey) return;
+
+      const filePath = nodeFileMap[matchedKey];
+      if (!filePath) return;
+
+      group.style.cursor = 'pointer';
+      group.setAttribute('role', 'button');
+      group.setAttribute('aria-label', `Open ${filePath}`);
+
+      const handleClick = (e: MouseEvent) => {
+        e.stopPropagation();
+        onSelectFile(filePath);
+      };
+      group.addEventListener('click', handleClick);
+      cleanups.push(() => group.removeEventListener('click', handleClick));
+    });
+
+    return () => {
+      cleanups.forEach((fn) => fn());
+    };
+  }, [mermaidSvg, architecture?.node_file_map, onSelectFile]);
 
   const handleCopyMermaid = () => {
     if (!architecture?.mermaid_diagram) return;
@@ -214,7 +302,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
     const markdown = [
       `# ${architecture.owner}/${architecture.repo} — System Architecture`,
       '',
-      `**Branch:** \`${architecture.branch}\` · **Pattern:** ${architecture.architecture_pattern}`,
+      `**Branch:** \`${architecture.branch}\` · **Mode:** \`${diagramType}\` · **Pattern:** ${architecture.architecture_pattern}`,
       '',
       '## System Overview',
       '',
@@ -323,6 +411,8 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
   };
 
+  const activeModeMeta = DIAGRAM_MODES.find((m) => m.id === diagramType) ?? DIAGRAM_MODES[0];
+
   return (
     <div className="bg-white dark:bg-[#09090B] overflow-hidden flex flex-col animate-in fade-in duration-150">
       {/* Header Bar */}
@@ -385,14 +475,14 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
           )}
 
           <button
-            onClick={() => handleGenerate(Boolean(architecture))}
+            onClick={() => handleGenerate(diagramType, Boolean(architecture))}
             disabled={isLoading}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 disabled:opacity-50 text-xs font-medium font-sans transition-colors"
           >
             {isLoading ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                <span>Synthesizing...</span>
+                <span>Generating...</span>
               </>
             ) : architecture ? (
               <>
@@ -402,11 +492,37 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             ) : (
               <>
                 <Network className="w-3.5 h-3.5" />
-                <span>Generate Architecture</span>
+                <span>Generate</span>
               </>
             )}
           </button>
         </div>
+      </div>
+
+      {/* 3-Way Segmented Mode Switch */}
+      <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090B] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 p-0.5 gap-0.5">
+          {DIAGRAM_MODES.map((mode) => {
+            const active = diagramType === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => handleSelectMode(mode.id)}
+                className={`px-3 py-1.5 rounded text-xs font-sans transition-colors ${
+                  active
+                    ? 'bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-100 font-medium shadow-xs'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-200'
+                }`}
+              >
+                {mode.label}
+              </button>
+            );
+          })}
+        </div>
+        <span className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400">
+          {activeModeMeta.subtitle}
+        </span>
       </div>
 
       {/* Main Content */}
@@ -425,18 +541,18 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             </div>
             <div className="space-y-1 max-w-md mx-auto">
               <h4 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100">
-                Synthesize Repository Architecture
+                {activeModeMeta.label}
               </h4>
               <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Inspects <code className="font-mono">README.md</code>, package manifests, top 15 core source files, AST symbols, and internal dependency edges to generate a grounded Mermaid flowchart and layered breakdown.
+                {activeModeMeta.subtitle}. Click below to synthesize and render the interactive diagram.
               </p>
             </div>
             <button
-              onClick={() => handleGenerate(false)}
+              onClick={() => handleGenerate(diagramType, false)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-xs font-medium transition-colors"
             >
               <Network className="w-3.5 h-3.5" />
-              <span>Generate Architecture</span>
+              <span>Generate {diagramType === 'sequence' ? 'Sequence' : 'Architecture'}</span>
             </button>
           </div>
         )}
@@ -446,10 +562,14 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             <Loader2 className="w-6 h-6 text-zinc-700 dark:text-zinc-300 animate-spin" />
             <div className="space-y-1">
               <p className="text-sm font-medium text-zinc-900 dark:text-zinc-200">
-                Analyzing repository topology &amp; dependencies...
+                {diagramType === 'dependency'
+                  ? 'Compiling deterministic AST dependency graph...'
+                  : 'Analyzing repository topology & dependencies...'}
               </p>
               <p className="text-xs text-zinc-500 font-mono">
-                Extracting manifests, core AST symbols, and internal dependency graph
+                {diagramType === 'dependency'
+                  ? 'Tree-sitter symbol & import graph compilation'
+                  : 'Extracting manifests, core AST symbols, and internal dependency graph'}
               </p>
             </div>
           </div>
@@ -457,11 +577,31 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
 
         {architecture && (
           <div className="space-y-5">
+            {/* Circular Dependency Warning Banner */}
+            {architecture.circular_dependencies &&
+              architecture.circular_dependencies.length > 0 && (
+                <div className="p-3.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-zinc-950 dark:text-zinc-100 font-sans">
+                    <AlertTriangle className="w-4 h-4 text-zinc-700 dark:text-zinc-300 shrink-0" />
+                    <span>
+                      Circular Dependencies Detected ({architecture.circular_dependencies.length})
+                    </span>
+                  </div>
+                  <div className="space-y-1 pl-6 text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
+                    {architecture.circular_dependencies.map((cycle, cIdx) => (
+                      <div key={cIdx} className="truncate">
+                        {cycle.join(' -> ')}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
             {/* System Overview Card */}
             <div className="rounded-lg bg-zinc-50 dark:bg-[#0F0F12] border border-zinc-200 dark:border-zinc-800 p-4 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-500">
-                  System Overview
+                  Overview
                 </span>
                 <span className="px-2.5 py-0.5 rounded-md bg-zinc-200/70 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 text-xs font-medium font-sans">
                   {architecture.architecture_pattern}
@@ -475,11 +615,54 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
             {/* Interactive Mermaid Diagram Card */}
             <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#0F0F12] overflow-hidden">
               <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 font-sans">
-                  Architecture Flowchart
-                </span>
-
                 <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 font-sans">
+                    {diagramType === 'sequence'
+                      ? 'Execution Sequence Diagram'
+                      : diagramType === 'dependency'
+                      ? 'AST Dependency Graph'
+                      : 'Architecture Flowchart'}
+                  </span>
+                  {Object.keys(architecture.node_file_map || {}).length > 0 && (
+                    <span className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400 hidden md:inline">
+                      &middot; Click any node to open file
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {viewMode === 'rendered' && mermaidSvg && !mermaidError && (
+                    <div className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
+                        className="p-1 rounded text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        title="Zoom out"
+                        aria-label="Zoom out"
+                      >
+                        <ZoomOut className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom(1)}
+                        className="px-1.5 py-0.5 text-[11px] font-mono text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white tabular-nums inline-flex items-center gap-1"
+                        title="Reset zoom (100%)"
+                      >
+                        <RotateCcw className="w-2.5 h-2.5" />
+                        <span>{Math.round(zoom * 100)}%</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
+                        className="p-1 rounded text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                        title="Zoom in"
+                        aria-label="Zoom in"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
                   <div className="inline-flex rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-0.5">
                     <button
                       type="button"
@@ -576,11 +759,17 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
 
               <div className="p-4">
                 {viewMode === 'rendered' && mermaidSvg && !mermaidError ? (
-                  <div
-                    ref={diagramContainerRef}
-                    className="w-full overflow-x-auto flex justify-center py-2 [&_svg]:max-w-full [&_svg]:h-auto"
-                    dangerouslySetInnerHTML={{ __html: mermaidSvg }}
-                  />
+                  <div className="w-full overflow-auto py-2">
+                    <div
+                      ref={diagramContainerRef}
+                      style={{
+                        transform: `scale(${zoom})`,
+                        transformOrigin: 'top center',
+                      }}
+                      className="flex justify-center transition-transform duration-150 [&_svg]:max-w-full [&_svg]:h-auto"
+                      dangerouslySetInnerHTML={{ __html: mermaidSvg }}
+                    />
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     {mermaidError && viewMode === 'rendered' && (

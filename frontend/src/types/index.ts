@@ -435,10 +435,13 @@ export interface ExplainCodeResponse {
 // Phase 8A: AI Repository Architecture Generator types
 // ---------------------------------------------------------------------------
 
+export type ArchitectureDiagramType = 'system' | 'dependency' | 'sequence';
+
 export interface ArchitectureRequest {
   url: string;
   ref?: string | null;
   force_refresh?: boolean;
+  diagram_type?: ArchitectureDiagramType;
 }
 
 export interface ArchitectureLayer {
@@ -457,6 +460,9 @@ export interface ArchitectureResponse {
   layers: ArchitectureLayer[];
   data_flow: string[];
   mermaid_diagram: string;
+  diagram_type: ArchitectureDiagramType | string;
+  node_file_map: Record<string, string>;
+  circular_dependencies: string[][];
   cached: boolean;
   model: string;
   latency_ms: number;

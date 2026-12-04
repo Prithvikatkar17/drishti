@@ -721,6 +721,10 @@ class ArchitectureRequest(BaseModel):
         False,
         description="If true, bypass SQLite architecture cache and regenerate via Gemini.",
     )
+    diagram_type: Literal["system", "dependency", "sequence"] = Field(
+        "system",
+        description="Diagram mode: 'system' (AI overview), 'dependency' (deterministic AST), or 'sequence' (AI execution flow).",
+    )
 
 
 class ArchitectureLayer(BaseModel):
@@ -741,6 +745,15 @@ class ArchitectureResponse(BaseModel):
     layers: List[ArchitectureLayer] = Field(default_factory=list, description="Detected architectural layers")
     data_flow: List[str] = Field(default_factory=list, description="Ordered request/data flow steps")
     mermaid_diagram: str = Field(..., description="Mermaid flowchart definition without code fences")
+    diagram_type: str = Field("system", description="Diagram mode used: system, dependency, or sequence")
+    node_file_map: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Mapping of Mermaid node IDs (e.g. N0) to repository file paths for click-to-open navigation.",
+    )
+    circular_dependencies: List[List[str]] = Field(
+        default_factory=list,
+        description="Detected circular dependency cycles across internal files.",
+    )
     cached: bool = Field(False, description="True if served from SQLite architecture cache")
     model: str = Field(..., description="LLM model used for synthesis")
     latency_ms: float = Field(..., description="Total endpoint execution time in milliseconds")

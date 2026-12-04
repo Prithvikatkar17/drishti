@@ -132,18 +132,56 @@ class VectorStoreService:
             """)
 
             conn.execute("""
-                CREATE TABLE IF NOT EXISTS repository_architectures (
+                CREATE TABLE IF NOT EXISTS repository_analyses (
                     repo_owner TEXT NOT NULL,
                     repo_name TEXT NOT NULL,
                     branch TEXT NOT NULL,
-                    architecture_json TEXT NOT NULL,
+                    analysis_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     PRIMARY KEY (repo_owner, repo_name, branch)
                 );
             """)
 
-            # Safe schema migration: check if source_code column exists in existing database
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS repository_architectures (
+                    repo_owner TEXT NOT NULL,
+                    repo_name TEXT NOT NULL,
+                    branch TEXT NOT NULL,
+                    diagram_type TEXT NOT NULL DEFAULT 'system',
+                    architecture_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (repo_owner, repo_name, branch, diagram_type)
+                );
+            """)
+
+            # Safe schema migration: add diagram_type PK to existing repository_architectures
             cur = conn.cursor()
+            cur.execute("PRAGMA table_info(repository_architectures);")
+            arch_cols = [col["name"] for col in cur.fetchall()]
+            if arch_cols and "diagram_type" not in arch_cols:
+                conn.execute("""
+                    CREATE TABLE repository_architectures_new (
+                        repo_owner TEXT NOT NULL,
+                        repo_name TEXT NOT NULL,
+                        branch TEXT NOT NULL,
+                        diagram_type TEXT NOT NULL DEFAULT 'system',
+                        architecture_json TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY (repo_owner, repo_name, branch, diagram_type)
+                    );
+                """)
+                conn.execute("""
+                    INSERT INTO repository_architectures_new (
+                        repo_owner, repo_name, branch, diagram_type, architecture_json, updated_at
+                    )
+                    SELECT repo_owner, repo_name, branch, 'system', architecture_json, updated_at
+                    FROM repository_architectures;
+                """)
+                conn.execute("DROP TABLE repository_architectures;")
+                conn.execute("ALTER TABLE repository_architectures_new RENAME TO repository_architectures;")
+                logger.info("Migrated repository_architectures schema: added diagram_type primary key.")
+
+            # Safe schema migration: check if source_code column exists in existing database
             cur.execute("PRAGMA table_info(vector_metadata);")
             columns = [col["name"] for col in cur.fetchall()]
             if "source_code" not in columns:
@@ -759,25 +797,75 @@ class VectorStoreService:
         return len(stale_ids)
 
     # ------------------------------------------------------------------
-    # Repository Architecture Cache (Phase 8A)
+    # Repository AST Analysis & Architecture Caches (Phase 8A)
     # ------------------------------------------------------------------
+
+    def get_cached_analysis(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        branch: str,
+    ) -> Optional[Dict[str, Any]]:
+        """Retrieve cached AnalyzeRepoResponse dict for (repo_owner, repo_name, branch)."""
+        with self._db_lock, self._get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                """
+                SELECT analysis_json
+                FROM repository_analyses
+                WHERE repo_owner = ? AND repo_name = ? AND branch = ?;
+                """,
+                (repo_owner.lower(), repo_name.lower(), branch),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return None
+            try:
+                return json.loads(row["analysis_json"])
+            except Exception:
+                return None
+
+    def save_cached_analysis(
+        self,
+        repo_owner: str,
+        repo_name: str,
+        branch: str,
+        analysis_data: Dict[str, Any],
+    ) -> None:
+        """Persist AnalyzeRepoResponse dict for (repo_owner, repo_name, branch)."""
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        payload_json = json.dumps(analysis_data)
+        with self._db_lock, self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO repository_analyses (
+                    repo_owner, repo_name, branch, analysis_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(repo_owner, repo_name, branch) DO UPDATE SET
+                    analysis_json = excluded.analysis_json,
+                    updated_at = excluded.updated_at;
+                """,
+                (repo_owner.lower(), repo_name.lower(), branch, payload_json, now_iso),
+            )
+            conn.commit()
 
     def get_cached_architecture(
         self,
         repo_owner: str,
         repo_name: str,
         branch: str,
+        diagram_type: str = "system",
     ) -> Optional[Dict[str, Any]]:
-        """Retrieve cached architecture JSON dict for (repo_owner, repo_name, branch)."""
+        """Retrieve cached architecture JSON dict for (repo_owner, repo_name, branch, diagram_type)."""
         with self._db_lock, self._get_connection() as conn:
             cur = conn.cursor()
             cur.execute(
                 """
                 SELECT architecture_json
                 FROM repository_architectures
-                WHERE repo_owner = ? AND repo_name = ? AND branch = ?;
+                WHERE repo_owner = ? AND repo_name = ? AND branch = ? AND diagram_type = ?;
                 """,
-                (repo_owner.lower(), repo_name.lower(), branch),
+                (repo_owner.lower(), repo_name.lower(), branch, diagram_type),
             )
             row = cur.fetchone()
             if row is None:
@@ -793,21 +881,22 @@ class VectorStoreService:
         repo_name: str,
         branch: str,
         architecture_data: Dict[str, Any],
+        diagram_type: str = "system",
     ) -> None:
-        """Persist architecture JSON dict for (repo_owner, repo_name, branch)."""
+        """Persist architecture JSON dict for (repo_owner, repo_name, branch, diagram_type)."""
         now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
         payload_json = json.dumps(architecture_data)
         with self._db_lock, self._get_connection() as conn:
             conn.execute(
                 """
                 INSERT INTO repository_architectures (
-                    repo_owner, repo_name, branch, architecture_json, updated_at
-                ) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(repo_owner, repo_name, branch) DO UPDATE SET
+                    repo_owner, repo_name, branch, diagram_type, architecture_json, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(repo_owner, repo_name, branch, diagram_type) DO UPDATE SET
                     architecture_json = excluded.architecture_json,
                     updated_at = excluded.updated_at;
                 """,
-                (repo_owner.lower(), repo_name.lower(), branch, payload_json, now_iso),
+                (repo_owner.lower(), repo_name.lower(), branch, diagram_type, payload_json, now_iso),
             )
             conn.commit()
 

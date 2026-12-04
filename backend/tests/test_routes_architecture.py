@@ -184,3 +184,91 @@ async def test_architecture_missing_api_key_returns_503(async_client, temp_arch_
 
     assert resp.status_code == 503
     assert "Gemini API key" in resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_architecture_dependency_mode_works_offline_without_api_key(
+    async_client, temp_arch_store, monkeypatch
+):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+
+    file_responses = _inspect_side_effect() + [
+        _mock_file_content_resp("from archrepo.utils import helper\n\ndef main():\n    return helper()\n"),
+        _mock_file_content_resp("from archrepo.main import main\n\ndef helper():\n    return 'ok'\n"),
+    ]
+
+    with patch("httpx.AsyncClient.get", side_effect=file_responses):
+        resp1 = await async_client.post(
+            "/api/repositories/architecture",
+            json={"url": "https://github.com/org/archrepo", "diagram_type": "dependency"},
+        )
+
+    assert resp1.status_code == 200
+    data1 = resp1.json()
+    assert data1["diagram_type"] == "dependency"
+    assert data1["model"] == "deterministic-ast"
+    assert data1["cached"] is False
+    assert data1["node_file_map"] == {
+        "N0": "archrepo/main.py",
+        "N1": "archrepo/utils.py",
+    }
+    assert len(data1["circular_dependencies"]) >= 1
+    assert "flowchart LR" in data1["mermaid_diagram"]
+    assert "linkStyle" in data1["mermaid_diagram"]
+
+    # Second call should hit SQLite architecture cache
+    with patch("httpx.AsyncClient.get", side_effect=_inspect_side_effect()):
+        resp2 = await async_client.post(
+            "/api/repositories/architecture",
+            json={"url": "https://github.com/org/archrepo", "diagram_type": "dependency"},
+        )
+
+    assert resp2.status_code == 200
+    data2 = resp2.json()
+    assert data2["cached"] is True
+    assert data2["diagram_type"] == "dependency"
+    assert data2["node_file_map"] == data1["node_file_map"]
+
+
+@pytest.mark.asyncio
+async def test_architecture_sequence_mode(async_client, temp_arch_store, monkeypatch):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "AIzaFakeTestKey")
+
+    seq_payload = {
+        "architecture_pattern": "Request & Execution Sequence",
+        "summary": "Traces execution from main() into helper().",
+        "layers": [
+            {
+                "name": "Entrypoint",
+                "responsibility": "Starts request handling",
+                "technologies": ["Python"],
+                "key_files": ["archrepo/main.py"],
+            }
+        ],
+        "data_flow": ["1. main() calls helper()"],
+        "mermaid_diagram": "sequenceDiagram\n    participant Main\n    participant Utils\n    Main->>Utils: helper()",
+    }
+
+    file_responses = _inspect_side_effect() + [
+        _mock_file_content_resp("# ArchRepo"),
+        _mock_file_content_resp("[project]\nname = 'archrepo'\n"),
+        _mock_file_content_resp("from archrepo.utils import helper\n\ndef main():\n    return helper()\n"),
+        _mock_file_content_resp("def helper():\n    return 'ok'\n"),
+    ]
+
+    with patch("httpx.AsyncClient.get", side_effect=file_responses), \
+         patch(
+             "app.services.llm_service.LLMService._call_gemini",
+             new_callable=AsyncMock,
+             return_value=(json.dumps(seq_payload), "gemini-3.5-flash-lite"),
+         ):
+        resp = await async_client.post(
+            "/api/repositories/architecture",
+            json={"url": "https://github.com/org/archrepo", "diagram_type": "sequence"},
+        )
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["diagram_type"] == "sequence"
+    assert data["cached"] is False
+    assert data["mermaid_diagram"].startswith("sequenceDiagram")
