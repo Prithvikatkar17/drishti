@@ -4,7 +4,7 @@ export const RECENT_REPOSITORIES: RepositoryItem[] = [
   {
     id: 'shadcn-ui',
     name: 'ui',
-    owner: 'shadcn',
+    owner: 'shadcn-ui',
     url: 'https://github.com/shadcn-ui/ui',
     description: 'Beautifully designed components that you can copy and paste into your apps. Accessible. Customizable. Open Source.',
     language: 'TypeScript',

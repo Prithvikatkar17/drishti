@@ -132,20 +132,20 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
 
   return (
     <section
-      className="bg-[#080B11] overflow-hidden animate-in fade-in duration-150"
+      className="bg-[#09090B] overflow-hidden animate-in fade-in duration-150"
       aria-label="Source Code Viewer"
     >
       {/* Header bar */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-[#0A0D14]">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-800 bg-[#09090B]">
         <div className="flex items-center gap-2.5">
-          <span className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400">
+          <span className="p-1.5 rounded-lg bg-zinc-900 text-zinc-300">
             <FileCode className="w-4 h-4" />
           </span>
           <div>
-            <h3 className="text-xs sm:text-sm font-semibold text-slate-100 font-sans">
+            <h3 className="text-xs sm:text-sm font-semibold text-zinc-100 font-sans">
               Source Code Explorer
             </h3>
-            <p className="text-[11px] text-slate-500 font-mono">
+            <p className="text-[11px] text-zinc-500 font-mono">
               {filesData.owner}/{filesData.repo} · ref: {filesData.ref} ·{' '}
               {filesData.total_extracted} file{filesData.total_extracted !== 1 ? 's' : ''} extracted
               {filesData.total_skipped > 0 && (
@@ -157,7 +157,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
         {onClose && (
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition-colors"
             aria-label="Close code viewer"
           >
             <X className="w-4 h-4" />
@@ -168,11 +168,11 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       {successFiles.length === 0 ? (
         <div className="p-8 text-center">
           <AlertCircle className="w-8 h-8 text-amber-400 mx-auto mb-3" />
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-zinc-400">
             No source files could be extracted. All files were skipped or errored.
           </p>
           {skippedFiles.length > 0 && (
-            <ul className="mt-4 text-xs text-slate-500 space-y-1 text-left max-w-xs mx-auto">
+            <ul className="mt-4 text-xs text-zinc-500 space-y-1 text-left max-w-xs mx-auto">
               {skippedFiles.slice(0, 8).map((f) => (
                 <li key={f.path} className="flex items-center justify-between gap-2">
                   <span className="font-mono truncate">{f.path}</span>
@@ -185,8 +185,8 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
       ) : (
         <div className="flex h-[600px]">
           {/* Left panel: file list */}
-          <aside className="w-56 shrink-0 border-r border-slate-800 overflow-y-auto bg-[#0A0D14]">
-            <div className="px-3 pt-3 pb-1 text-[10px] font-mono text-slate-500 uppercase tracking-widest">
+          <aside className="w-56 shrink-0 border-r border-zinc-800 overflow-y-auto bg-[#09090B]">
+            <div className="px-3 pt-3 pb-1 text-[10px] font-mono text-zinc-500 uppercase tracking-widest">
               Source Files ({successFiles.length})
             </div>
             <ul>
@@ -203,8 +203,8 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                       }}
                       className={`w-full text-left px-3 py-2 flex items-center gap-2 text-xs font-mono transition-colors group ${
                         isActive
-                          ? 'bg-violet-600/20 text-violet-200 border-r-2 border-violet-500'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                          ? 'bg-zinc-100 text-zinc-950/20 text-zinc-100 border-r-2 border-zinc-600'
+                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
                       }`}
                       title={f.path}
                       aria-current={isActive ? 'true' : undefined}
@@ -214,7 +214,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                         style={{ backgroundColor: colour }}
                       />
                       <span className="truncate flex-1">{name}</span>
-                      {isActive && <ChevronRight className="w-3 h-3 shrink-0 text-violet-400" />}
+                      {isActive && <ChevronRight className="w-3 h-3 shrink-0 text-zinc-300" />}
                     </button>
                   </li>
                 );
@@ -224,7 +224,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
             {/* Skipped files section */}
             {skippedFiles.length > 0 && (
               <>
-                <div className="px-3 pt-4 pb-1 text-[10px] font-mono text-slate-600 uppercase tracking-widest border-t border-slate-800 mt-2">
+                <div className="px-3 pt-4 pb-1 text-[10px] font-mono text-zinc-600 uppercase tracking-widest border-t border-zinc-800 mt-2">
                   Skipped ({skippedFiles.length})
                 </div>
                 <ul>
@@ -233,12 +233,12 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                     return (
                       <li
                         key={f.path}
-                        className="px-3 py-1.5 flex items-center gap-2 text-[10px] font-mono text-slate-600"
+                        className="px-3 py-1.5 flex items-center gap-2 text-[10px] font-mono text-zinc-600"
                         title={`${f.path}: ${f.error_message ?? statusLabel(f.status)}`}
                       >
                         <FileText className="w-3 h-3 shrink-0" />
                         <span className="truncate flex-1">{name}</span>
-                        <span className="shrink-0 text-slate-700">{statusLabel(f.status)}</span>
+                        <span className="shrink-0 text-zinc-700">{statusLabel(f.status)}</span>
                       </li>
                     );
                   })}
@@ -252,19 +252,19 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
             {selectedFile && selectedFile.content !== null ? (
               <>
                 {/* File meta bar */}
-                <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-800 bg-[#0C1018] shrink-0">
+                <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800 bg-[#0F0F12] shrink-0">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: langColour }}
                     />
-                    <span className="text-xs font-mono text-slate-300 truncate">
+                    <span className="text-xs font-mono text-zinc-300 truncate">
                       {selectedFile.path}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0 text-[11px] font-mono text-slate-500 ml-2">
+                  <div className="flex items-center gap-3 shrink-0 text-[11px] font-mono text-zinc-500 ml-2">
                     {selectedFile.language && (
-                      <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">
                         {selectedFile.language}
                       </span>
                     )}
@@ -282,7 +282,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                     )}
                     <button
                       onClick={handleCopy}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700 transition-colors"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border border-zinc-700 transition-colors"
                       title="Copy source code to clipboard"
                     >
                       {copied ? (
@@ -301,7 +301,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                 </div>
 
                 {/* Code content — plain monospace, line-by-line for highlighting */}
-                <div className="flex-1 overflow-auto bg-[#080B11] py-3">
+                <div className="flex-1 overflow-auto bg-[#09090B] py-3">
                   <div className="min-w-max text-xs font-mono leading-relaxed">
                     {lines.map((lineText, i) => {
                       const lineNum = i + 1;
@@ -318,19 +318,19 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                           ref={isHighlightStart ? highlightStartRef : undefined}
                           className={`flex ${
                             isHighlighted
-                              ? 'bg-indigo-500/15 border-l-2 border-indigo-400'
-                              : 'hover:bg-slate-900/40'
+                              ? 'bg-zinc-800/60 border-l-2 border-zinc-300'
+                              : 'hover:bg-zinc-900/40'
                           }`}
                         >
                           <span
-                            className={`select-none text-right pr-4 pl-3 shrink-0 min-w-[3.25rem] border-r border-slate-800/80 ${
-                              isHighlighted ? 'text-indigo-300 font-semibold' : 'text-slate-600'
+                            className={`select-none text-right pr-4 pl-3 shrink-0 min-w-[3.25rem] border-r border-zinc-800/80 ${
+                              isHighlighted ? 'text-zinc-100 font-semibold' : 'text-zinc-600'
                             }`}
                             aria-hidden="true"
                           >
                             {lineNum}
                           </span>
-                          <span className="pl-4 pr-6 text-slate-300 whitespace-pre">
+                          <span className="pl-4 pr-6 text-zinc-300 whitespace-pre">
                             {lineText || ' '}
                           </span>
                         </div>
@@ -340,7 +340,7 @@ export const CodeViewer: React.FC<CodeViewerProps> = ({
                 </div>
               </>
             ) : (
-              <div className="flex-1 flex items-center justify-center text-slate-600 text-sm font-mono">
+              <div className="flex-1 flex items-center justify-center text-zinc-600 text-sm font-mono">
                 Select a file from the list to view its source code.
               </div>
             )}

@@ -62,7 +62,7 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
   return parts.map((part, idx) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-slate-100">
+        <strong key={idx} className="font-semibold text-zinc-950 dark:text-zinc-100">
           {part.slice(2, -2)}
         </strong>
       );
@@ -71,7 +71,7 @@ function renderInlineFormatting(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-800/90 border border-slate-700/70 text-violet-300 font-mono text-[11px]"
+          className="px-1.5 py-0.5 mx-0.5 rounded bg-zinc-100 dark:bg-zinc-800/90 border border-zinc-300 dark:border-zinc-700/70 text-zinc-950 dark:text-zinc-100 font-mono text-[11px]"
         >
           {part.slice(1, -1)}
         </code>
@@ -89,7 +89,7 @@ function renderFormattedAnswer(answer: string): React.ReactNode {
   const blocks = answer.split(/(```[\s\S]*?```)/g);
 
   return (
-    <div className="space-y-3 text-xs sm:text-[13px] text-slate-300 leading-relaxed">
+    <div className="space-y-3 text-xs sm:text-[13px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
       {blocks.map((block, bIdx) => {
         if (block.startsWith('```') && block.endsWith('```')) {
           const inner = block.slice(3, -3);
@@ -100,14 +100,14 @@ function renderFormattedAnswer(answer: string): React.ReactNode {
           return (
             <div
               key={bIdx}
-              className="rounded-lg bg-[#080B11] border border-slate-800 overflow-hidden my-2"
+              className="rounded-lg bg-zinc-50 dark:bg-[#09090B] border border-zinc-200 dark:border-zinc-800 overflow-hidden my-2"
             >
               {lang && (
-                <div className="px-3 py-1 bg-[#0C1018] border-b border-slate-800 text-[10px] font-mono text-slate-500 uppercase">
+                <div className="px-3 py-1 bg-white dark:bg-[#0F0F12] border-b border-zinc-200 dark:border-zinc-800 text-[10px] font-mono text-zinc-500 uppercase">
                   {lang}
                 </div>
               )}
-              <pre className="p-3 text-[11px] font-mono text-slate-200 overflow-x-auto leading-relaxed">
+              <pre className="p-3 text-[11px] font-mono text-zinc-900 dark:text-zinc-200 overflow-x-auto leading-relaxed">
                 <code>{code.trimEnd()}</code>
               </pre>
             </div>
@@ -125,7 +125,7 @@ function renderFormattedAnswer(answer: string): React.ReactNode {
             elements.push(
               <ol key={`${keyPrefix}-ol`} className="list-decimal list-inside space-y-1 pl-1">
                 {listItems.map((item, i) => (
-                  <li key={i} className="text-slate-300">
+                  <li key={i} className="text-zinc-700 dark:text-zinc-300">
                     {renderInlineFormatting(item.text)}
                   </li>
                 ))}
@@ -135,7 +135,7 @@ function renderFormattedAnswer(answer: string): React.ReactNode {
             elements.push(
               <ul key={`${keyPrefix}-ul`} className="list-disc list-inside space-y-1 pl-1">
                 {listItems.map((item, i) => (
-                  <li key={i} className="text-slate-300">
+                  <li key={i} className="text-zinc-700 dark:text-zinc-300">
                     {renderInlineFormatting(item.text)}
                   </li>
                 ))}
@@ -160,13 +160,13 @@ function renderFormattedAnswer(answer: string): React.ReactNode {
               elements.push(<div key={`${bIdx}-${lIdx}-sp`} className="h-1" />);
             } else if (trimmed.startsWith('### ')) {
               elements.push(
-                <h5 key={`${bIdx}-${lIdx}`} className="text-xs font-semibold text-slate-100 pt-1">
+                <h5 key={`${bIdx}-${lIdx}`} className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 pt-1">
                   {renderInlineFormatting(trimmed.slice(4))}
                 </h5>
               );
             } else if (trimmed.startsWith('## ')) {
               elements.push(
-                <h4 key={`${bIdx}-${lIdx}`} className="text-sm font-semibold text-white pt-1">
+                <h4 key={`${bIdx}-${lIdx}`} className="text-sm font-semibold text-zinc-950 dark:text-white pt-1">
                   {renderInlineFormatting(trimmed.slice(3))}
                 </h4>
               );
@@ -311,18 +311,18 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
   };
 
   return (
-    <div className="bg-slate-900/50 overflow-hidden flex flex-col animate-in fade-in duration-150">
+    <div className="bg-zinc-50 dark:bg-zinc-900/50 overflow-hidden flex flex-col animate-in fade-in duration-150">
       {/* Header */}
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/80">
+      <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-100 dark:bg-zinc-900/80">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
-            <MessageSquareCode className="w-4 h-4 text-violet-400" />
+          <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center">
+            <MessageSquareCode className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-white">Repository Q&amp;A (RAG)</h3>
+              <h3 className="text-sm font-semibold text-zinc-950 dark:text-white">Repository Q&amp;A (RAG)</h3>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
               Ask architectural or implementation questions grounded in {owner}/{repo}&apos;s indexed code
             </p>
           </div>
@@ -332,7 +332,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
           {history.length > 0 && (
             <button
               onClick={() => setHistory([])}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-700/70 text-[11px] font-mono transition-colors"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800/80 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 border border-zinc-300 dark:border-zinc-700/70 text-[11px] font-mono transition-colors"
               title="Clear Q&A session history"
             >
               <Trash2 className="w-3 h-3" />
@@ -341,7 +341,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
           )}
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-200 dark:hover:bg-zinc-800 transition-colors"
             title="Close Repository Q&A panel"
           >
             <X className="w-4 h-4" />
@@ -350,7 +350,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
       </div>
 
       {/* Question Input & Settings */}
-      <div className="p-4 border-b border-slate-800/80 bg-slate-950/40 space-y-3">
+      <div className="p-4 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-950/40 space-y-3">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
           <div className="relative flex-1">
             <textarea
@@ -360,7 +360,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
               onKeyDown={handleKeyDown}
               placeholder="Ask a question about this repository (Enter to submit, Shift+Enter for newline)..."
               disabled={isLoading}
-              className="w-full px-3.5 py-2.5 rounded-lg bg-slate-900 border border-slate-700/80 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-violet-500/60 focus:ring-1 focus:ring-violet-500/40 transition-all resize-none font-sans"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-700/80 text-sm text-zinc-900 dark:text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-600/40 transition-all resize-none font-sans"
             />
           </div>
 
@@ -373,8 +373,8 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                 minSimilarity !== 0.2 ||
                 languageFilter !== 'All' ||
                 filePathFilter.trim()
-                  ? 'bg-violet-950/70 text-violet-300 border-violet-800/60'
-                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border-slate-800'
+                  ? 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-950 dark:text-zinc-100 border-zinc-300 dark:border-zinc-700'
+                  : 'bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
               }`}
               title="Configure retrieval context parameters"
             >
@@ -390,7 +390,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
             <button
               onClick={() => handleAsk()}
               disabled={isLoading || !question.trim()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium text-xs transition-colors shadow-sm"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-zinc-950 dark:text-white dark:text-zinc-950 disabled:opacity-50 font-medium text-xs transition-colors shadow-sm"
             >
               {isLoading ? (
                 <>
@@ -409,12 +409,12 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
         {/* Collapsible Context Settings Row */}
         {showSettings && (
-          <div className="p-3.5 rounded-lg bg-slate-900/90 border border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs animate-in fade-in duration-100">
+          <div className="p-3.5 rounded-lg bg-zinc-100 dark:bg-zinc-900/90 border border-zinc-200 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs animate-in fade-in duration-100">
             {/* Top K */}
             <div className="space-y-1">
-              <label className="text-slate-400 font-mono text-[11px] flex items-center justify-between">
+              <label className="text-zinc-600 dark:text-zinc-400 font-mono text-[11px] flex items-center justify-between">
                 <span>Context Chunks (top_k):</span>
-                <span className="text-violet-400 font-semibold">{topK}</span>
+                <span className="text-zinc-700 dark:text-zinc-300 font-semibold">{topK}</span>
               </label>
               <div className="flex gap-1.5">
                 {TOP_K_OPTIONS.map((k) => (
@@ -423,8 +423,8 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                     onClick={() => setTopK(k)}
                     className={`flex-1 py-1 rounded text-xs font-mono border transition-colors ${
                       topK === k
-                        ? 'bg-violet-950/80 text-violet-300 border-violet-700/60 font-semibold'
-                        : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:bg-slate-800'
+                        ? 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-950 dark:text-zinc-100 border-zinc-600 font-semibold'
+                        : 'bg-zinc-50 dark:bg-zinc-950/60 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-800'
                     }`}
                   >
                     {k}
@@ -435,9 +435,9 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
             {/* Min Similarity */}
             <div className="space-y-1">
-              <label className="text-slate-400 font-mono text-[11px] flex items-center justify-between">
+              <label className="text-zinc-600 dark:text-zinc-400 font-mono text-[11px] flex items-center justify-between">
                 <span>Min Similarity:</span>
-                <span className="text-violet-400 font-semibold">{minSimilarity.toFixed(2)}</span>
+                <span className="text-zinc-700 dark:text-zinc-300 font-semibold">{minSimilarity.toFixed(2)}</span>
               </label>
               <input
                 type="range"
@@ -446,17 +446,17 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                 step="0.05"
                 value={minSimilarity}
                 onChange={(e) => setMinSimilarity(parseFloat(e.target.value))}
-                className="w-full accent-violet-500 cursor-pointer h-1.5 bg-slate-800 rounded-lg"
+                className="w-full accent-zinc-200 cursor-pointer h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-lg"
               />
             </div>
 
             {/* Language Filter */}
             <div className="space-y-1">
-              <label className="text-slate-400 font-mono text-[11px]">Language Filter:</label>
+              <label className="text-zinc-600 dark:text-zinc-400 font-mono text-[11px]">Language Filter:</label>
               <select
                 value={languageFilter}
                 onChange={(e) => setLanguageFilter(e.target.value)}
-                className="w-full px-2.5 py-1.5 rounded bg-slate-950/80 border border-slate-800 text-slate-200 text-xs font-mono focus:outline-none focus:border-violet-500/60"
+                className="w-full px-2.5 py-1.5 rounded bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-200 text-xs font-mono focus:outline-none focus:border-zinc-500"
               >
                 {LANGUAGE_OPTIONS.map((lang) => (
                   <option key={lang} value={lang}>
@@ -468,13 +468,13 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
             {/* File Path Substring */}
             <div className="space-y-1">
-              <label className="text-slate-400 font-mono text-[11px]">Path Substring:</label>
+              <label className="text-zinc-600 dark:text-zinc-400 font-mono text-[11px]">Path Substring:</label>
               <input
                 type="text"
                 value={filePathFilter}
                 onChange={(e) => setFilePathFilter(e.target.value)}
                 placeholder="e.g. src/ or routes/"
-                className="w-full px-2.5 py-1 rounded bg-slate-950/80 border border-slate-800 text-slate-200 text-xs font-mono placeholder-slate-600 focus:outline-none focus:border-violet-500/60"
+                className="w-full px-2.5 py-1 rounded bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-200 text-xs font-mono placeholder-zinc-600 focus:outline-none focus:border-zinc-500"
               />
             </div>
           </div>
@@ -483,14 +483,14 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
         {/* Idle Sample Questions */}
         {history.length === 0 && !isLoading && !errorState && (
           <div className="flex items-center gap-2 flex-wrap pt-1">
-            <span className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
-              <MessageSquareCode className="w-3 h-3 text-indigo-400" /> Sample questions:
+            <span className="text-[11px] text-zinc-500 font-mono flex items-center gap-1">
+              <MessageSquareCode className="w-3 h-3 text-zinc-700 dark:text-zinc-300" /> Sample questions:
             </span>
             {SAMPLE_QUESTIONS.map((sq) => (
               <button
                 key={sq}
                 onClick={() => handleAsk(sq)}
-                className="text-[11px] font-mono px-2.5 py-1 rounded-md bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-violet-300 border border-slate-800 transition-colors text-left"
+                className="text-[11px] font-mono px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 border border-zinc-200 dark:border-zinc-800 transition-colors text-left"
               >
                 &ldquo;{sq}&rdquo;
               </button>
@@ -503,15 +503,15 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
       <div className="p-4 space-y-4">
         {/* Loading State */}
         {isLoading && (
-          <div className="py-10 flex flex-col items-center justify-center text-center space-y-3 rounded-xl bg-slate-950/40 border border-slate-800/80">
-            <div className="w-10 h-10 rounded-full bg-violet-500/10 border border-violet-500/20 flex items-center justify-center animate-pulse">
-              <Loader2 className="w-5 h-5 text-violet-400 animate-spin" />
+          <div className="py-10 flex flex-col items-center justify-center text-center space-y-3 rounded-lg bg-zinc-50 dark:bg-zinc-950/40 border border-zinc-200 dark:border-zinc-800/80">
+            <div className="w-10 h-10 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center animate-pulse">
+              <Loader2 className="w-5 h-5 text-zinc-700 dark:text-zinc-300 animate-spin" />
             </div>
             <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-200">
+              <p className="text-sm font-medium text-zinc-900 dark:text-zinc-200">
                 Retrieving code context &amp; generating grounded answer...
               </p>
-              <p className="text-xs text-slate-500 font-mono">
+              <p className="text-xs text-zinc-500 font-mono">
                 FAISS Vector Retrieval • Gemini Grounded Synthesis
               </p>
             </div>
@@ -520,18 +520,18 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
         {/* 404 Unindexed Repository State */}
         {errorState?.type === 'unindexed' && !isLoading && (
-          <div className="py-8 px-6 rounded-xl bg-amber-950/20 border border-amber-800/40 text-center space-y-3">
+          <div className="py-8 px-6 rounded-lg bg-amber-950/20 border border-amber-800/40 text-center space-y-3">
             <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto">
-              <Database className="w-5 h-5 text-amber-400" />
+              <Database className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
             <div className="space-y-1 max-w-md mx-auto">
               <h4 className="text-sm font-semibold text-amber-200">Repository Not Indexed</h4>
-              <p className="text-xs text-slate-400 leading-relaxed">{errorState.message}</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">{errorState.message}</p>
             </div>
             {onOpenVectorStore && (
               <button
                 onClick={onOpenVectorStore}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-medium text-xs transition-colors shadow-sm"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-zinc-950 dark:text-white font-medium text-xs transition-colors shadow-sm"
               >
                 <Database className="w-3.5 h-3.5" />
                 <span>Index Repository in Vector Store</span>
@@ -542,19 +542,19 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
         {/* 503 LLM Not Configured State */}
         {errorState?.type === 'unconfigured' && !isLoading && (
-          <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-800/50 flex items-start gap-3">
-            <KeyRound className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+          <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex items-start gap-3">
+            <KeyRound className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div className="space-y-1 flex-1">
               <h4 className="text-xs font-semibold text-amber-200">
                 Gemini API Key Required
               </h4>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                 {errorState.message} Add{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-amber-300">
+                <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[11px] text-amber-700 dark:text-amber-300">
                   GEMINI_API_KEY=your_key
                 </code>{' '}
                 to{' '}
-                <code className="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 font-mono text-[11px] text-slate-300">
+                <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 font-mono text-[11px] text-zinc-700 dark:text-zinc-300">
                   backend/.env
                 </code>{' '}
                 and restart the FastAPI server.
@@ -562,7 +562,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
             </div>
             <button
               onClick={() => setErrorState(null)}
-              className="text-slate-400 hover:text-slate-200"
+              className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
             >
               <X className="w-4 h-4" />
             </button>
@@ -571,9 +571,9 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
         {/* 502 / Network / Provider Error Banner */}
         {errorState?.type === 'provider' && !isLoading && (
-          <div className="p-3.5 rounded-xl bg-rose-950/40 border border-rose-800/60 text-xs text-rose-300 flex items-center justify-between gap-3">
+          <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
               <span>{errorState.message}</span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -588,7 +588,7 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
               )}
               <button
                 onClick={() => setErrorState(null)}
-                className="text-slate-400 hover:text-slate-200"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -602,40 +602,40 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
             {history.map((entry, idx) => (
               <div
                 key={`${entry.question}-${idx}`}
-                className={`rounded-xl border overflow-hidden ${
+                className={`rounded-lg border overflow-hidden ${
                   idx === 0
-                    ? 'bg-slate-950/70 border-violet-800/50 shadow-lg'
-                    : 'bg-slate-950/40 border-slate-800/80'
+                    ? 'bg-zinc-950/70 border-zinc-300 dark:border-zinc-700 shadow-lg'
+                    : 'bg-zinc-50 dark:bg-zinc-950/40 border-zinc-200 dark:border-zinc-800/80'
                 }`}
               >
                 {/* Question Header */}
-                <div className="px-4 py-3 border-b border-slate-800/80 bg-slate-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-zinc-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
-                    <span className="px-1.5 py-0.5 rounded bg-violet-950/80 text-violet-300 border border-violet-800/50 font-mono text-[10px] shrink-0 mt-0.5">
+                    <span className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800/80 text-zinc-950 dark:text-zinc-100 border border-zinc-300 dark:border-zinc-700 font-mono text-[10px] shrink-0 mt-0.5">
                       Q
                     </span>
-                    <p className="text-xs sm:text-sm font-medium text-slate-100">
+                    <p className="text-xs sm:text-sm font-medium text-zinc-950 dark:text-zinc-100">
                       {entry.question}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono text-slate-400">
-                    <span className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+                  <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                    <span className="px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-zinc-700">
                       {entry.model}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-slate-500">
+                    <span className="inline-flex items-center gap-1 text-zinc-500">
                       <Clock className="w-3 h-3" />
                       {entry.processing_time_ms} ms
                     </span>
                     <button
                       onClick={() => handleCopyAnswer(entry.answer, idx)}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-zinc-700 transition-colors"
                       title="Copy answer"
                     >
                       {copiedIndex === idx ? (
                         <>
-                          <Check className="w-3 h-3 text-emerald-400" />
-                          <span className="text-emerald-400">Copied</span>
+                          <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
                         </>
                       ) : (
                         <>
@@ -652,36 +652,36 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
 
                 {/* Sources & Citations */}
                 {entry.citations.length > 0 && (
-                  <div className="px-4 py-3 border-t border-slate-800/80 bg-[#0A0D14] space-y-2">
-                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 uppercase tracking-wider">
-                      <BookOpen className="w-3.5 h-3.5 text-violet-400" />
+                  <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50 dark:bg-[#09090B] space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 uppercase tracking-wider">
+                      <BookOpen className="w-3.5 h-3.5 text-zinc-700 dark:text-zinc-300" />
                       <span>Sources &amp; Citations ({entry.citations.length})</span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                       {entry.citations.map((cit: AskCitationItem, cIdx: number) => (
                         <div
                           key={`${cit.chunk_id}-${cIdx}`}
-                          className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/90 flex items-center justify-between gap-2 text-xs font-mono"
+                          className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-800/90 flex items-center justify-between gap-2 text-xs font-mono"
                         >
                           <div className="min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-1.5 text-slate-200 truncate">
-                              <span className="text-slate-500 text-[10px]">[{cIdx + 1}]</span>
+                            <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-200 truncate">
+                              <span className="text-zinc-500 text-[10px]">[{cIdx + 1}]</span>
                               <span className="truncate font-semibold" title={cit.file_path}>
                                 {cit.file_path}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2 text-[11px] text-slate-400 truncate">
-                              <span className="text-violet-400">
+                            <div className="flex items-center gap-2 text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
+                              <span className="text-zinc-700 dark:text-zinc-300">
                                 L{cit.start_line}–L{cit.end_line}
                               </span>
                               {cit.symbol_name && (
                                 <>
-                                  <span className="text-slate-600">•</span>
-                                  <span className="text-slate-300 truncate">{cit.symbol_name}</span>
+                                  <span className="text-zinc-600">•</span>
+                                  <span className="text-zinc-700 dark:text-zinc-300 truncate">{cit.symbol_name}</span>
                                 </>
                               )}
-                              <span className="text-slate-600">•</span>
-                              <span className="text-emerald-400">
+                              <span className="text-zinc-600">•</span>
+                              <span className="text-emerald-600 dark:text-emerald-400">
                                 {formatSimilarity(cit.similarity_score)}
                               </span>
                             </div>
@@ -695,12 +695,12 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                                   end: cit.end_line,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[11px] shrink-0 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white border border-zinc-300 dark:border-zinc-700 text-[11px] shrink-0 transition-colors"
                               title={`Open ${cit.file_path} in Code Viewer`}
                             >
-                              <FileCode className="w-3 h-3 text-slate-400" />
+                              <FileCode className="w-3 h-3 text-zinc-600 dark:text-zinc-400" />
                               <span>View File</span>
-                              <ExternalLink className="w-2.5 h-2.5 text-slate-500" />
+                              <ExternalLink className="w-2.5 h-2.5 text-zinc-500" />
                             </button>
                           )}
                         </div>

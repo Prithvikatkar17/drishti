@@ -6,11 +6,9 @@ import {
   Compass,
   Clock,
   Settings,
-  ArrowUpRight,
 } from 'lucide-react';
-import { GithubIcon } from '@/components/common/GithubIcon';
 import { DrishtiLogo } from '@/components/common/DrishtiLogo';
-import { NavSection, BackendHealth } from '@/types';
+import { NavSection } from '@/types';
 
 interface SidebarProps {
   currentSection: NavSection;
@@ -19,15 +17,13 @@ interface SidebarProps {
   onCloseMobile: () => void;
   recentCount?: number;
   onSelectPinnedRepo?: (url: string) => void;
-  isBackendConnected?: boolean | null;
-  backendHealth?: BackendHealth | null;
 }
 
 const QUICK_BENCHMARKS = [
-  { label: 'fastapi/fastapi', url: 'https://github.com/fastapi/fastapi', lang: 'Python' },
-  { label: 'astral-sh/uv', url: 'https://github.com/astral-sh/uv', lang: 'Rust' },
-  { label: 'pallets/click', url: 'https://github.com/pallets/click', lang: 'Python' },
-  { label: 'shadcn-ui/ui', url: 'https://github.com/shadcn-ui/ui', lang: 'TS' },
+  { label: 'fastapi/fastapi', url: 'https://github.com/fastapi/fastapi', color: '#3572A5' },
+  { label: 'astral-sh/uv', url: 'https://github.com/astral-sh/uv', color: '#DEA584' },
+  { label: 'pallets/click', url: 'https://github.com/pallets/click', color: '#3572A5' },
+  { label: 'shadcn-ui/ui', url: 'https://github.com/shadcn-ui/ui', color: '#3178C6' },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -37,8 +33,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   recentCount = 4,
   onSelectPinnedRepo,
-  isBackendConnected = false,
-  backendHealth = null,
 }) => {
   const navItems = [
     {
@@ -76,22 +70,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-40 w-64 flex flex-col bg-[#0D0F17] border-r border-white/[0.07] transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 z-40 w-56 flex flex-col bg-white dark:bg-[#09090B] border-r border-zinc-200 dark:border-zinc-800/80 transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="p-5 border-b border-white/[0.07]">
-          <DrishtiLogo size="md" showTagline={true} />
+        <div className="h-12 px-4 border-b border-zinc-200 dark:border-zinc-800/80 flex items-center">
+          <DrishtiLogo />
         </div>
 
         {/* Navigation & Quick Benchmarks */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+        <div className="flex-1 overflow-y-auto px-3.5 py-5 space-y-6">
           <div>
-            <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 font-mono">
+            <div className="px-3 pb-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 font-sans">
               Navigation
             </div>
-            <nav className="space-y-1">
+            <nav className="space-y-0.5">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = currentSection === item.id;
@@ -103,23 +97,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onSelectSection(item.id);
                       onCloseMobile();
                     }}
-                    className={`w-full group flex items-center justify-between px-3 py-2 rounded-xl text-left text-xs font-medium transition-colors ${
+                    className={`w-full group flex items-center justify-between px-3 py-2 rounded-md text-left text-[13px] font-sans transition-colors ${
                       isActive
-                        ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-[#181C28] border border-transparent'
+                        ? 'bg-zinc-100 text-zinc-950 font-medium dark:bg-zinc-800/80 dark:text-zinc-100'
+                        : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-900/60'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <Icon
-                        className={`w-4 h-4 ${
-                          isActive ? 'text-indigo-400' : 'text-slate-500 group-hover:text-slate-300'
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isActive
+                            ? 'text-zinc-950 dark:text-zinc-100'
+                            : 'text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-300'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </div>
 
                     {item.count !== undefined && item.count > 0 && (
-                      <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#12151F] text-slate-400 border border-white/[0.07]">
+                      <span className="text-[11px] font-sans tabular-nums text-zinc-400 dark:text-zinc-500">
                         {item.count}
                       </span>
                     )}
@@ -132,10 +128,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {/* Quick Benchmarks */}
           {onSelectPinnedRepo && (
             <div>
-              <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500 font-mono">
+              <div className="px-3 pb-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500 font-sans">
                 Quick Benchmarks
               </div>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {QUICK_BENCHMARKS.map((repo) => (
                   <button
                     key={repo.label}
@@ -143,46 +139,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onSelectPinnedRepo(repo.url);
                       onCloseMobile();
                     }}
-                    className="w-full group flex items-center justify-between px-3 py-1.5 rounded-lg text-left text-xs font-mono text-slate-400 hover:text-slate-100 hover:bg-[#181C28] transition-colors"
+                    className="w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-left text-xs font-sans text-zinc-600 hover:text-zinc-950 hover:bg-zinc-50 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-900/60 transition-colors"
                     title={`Inspect ${repo.label}`}
                   >
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: repo.color }}
+                    />
                     <span className="truncate">{repo.label}</span>
-                    <span className="flex items-center gap-1 shrink-0 text-[10px] text-slate-500 group-hover:text-indigo-400">
-                      <span>{repo.lang}</span>
-                      <ArrowUpRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-                    </span>
                   </button>
                 ))}
               </div>
             </div>
           )}
-        </div>
-
-        {/* Minimal Footer Status */}
-        <div className="p-3 border-t border-white/[0.07] bg-[#090A0F]">
-          <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#12151F] border border-white/[0.07] text-xs">
-            <div className="flex items-center gap-2">
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isBackendConnected ? 'bg-emerald-400' : 'bg-amber-400'
-                }`}
-              />
-              <span className="text-[11px] font-mono text-slate-300 tabular-nums">
-                {isBackendConnected
-                  ? `FastAPI ${backendHealth?.version ? `v${backendHealth.version}` : 'Online'}`
-                  : 'FastAPI Offline'}
-              </span>
-            </div>
-            <a
-              href="https://github.com/Prithvikatkar17/drishti"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-slate-500 hover:text-slate-300 transition-colors"
-              title="GitHub Repository"
-            >
-              <GithubIcon className="w-3.5 h-3.5" />
-            </a>
-          </div>
         </div>
       </aside>
     </>

@@ -1,11 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import {
-  FolderGit2,
-  Search,
-  ArrowRight,
-} from 'lucide-react';
+import { Search, ArrowRight } from 'lucide-react';
 import { RepositoryItem } from '@/types';
 import { ProjectCard } from './ProjectCard';
 
@@ -25,7 +21,6 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState<string>('all');
 
-  // Extract unique languages
   const languages = useMemo(() => {
     const set = new Set<string>();
     repositories.forEach((r) => {
@@ -34,7 +29,6 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
     return ['all', ...Array.from(set)];
   }, [repositories]);
 
-  // Filter repositories
   const filteredRepos = useMemo(() => {
     const list = repositories.filter((repo) => {
       const matchesSearch =
@@ -44,7 +38,8 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
         repo.description.toLowerCase().includes(searchQuery.toLowerCase());
 
       const matchesLang =
-        selectedLanguage === 'all' || repo.language.toLowerCase() === selectedLanguage.toLowerCase();
+        selectedLanguage === 'all' ||
+        repo.language.toLowerCase() === selectedLanguage.toLowerCase();
 
       return matchesSearch && matchesLang;
     });
@@ -56,40 +51,37 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
   }, [repositories, searchQuery, selectedLanguage, limit]);
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-4">
       {/* Header and Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <FolderGit2 className="w-4 h-4 text-indigo-400" />
-          <h2 className="text-sm sm:text-base font-semibold text-slate-100 font-sans">
-            Recent Projects
+          <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 font-sans">
+            Recent Repositories
           </h2>
-          <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded-full bg-[#12151F] text-slate-400 border border-white/[0.07]">
+          <span className="text-xs font-sans tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-800">
             {repositories.length}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Quick Search */}
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
             <input
               type="text"
               aria-label="Filter repositories"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter by name..."
-              className="h-8 pl-8 pr-3 rounded-lg bg-[#0B0F17] border border-slate-800 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-violet-500 font-mono w-36 sm:w-44"
+              placeholder="Filter..."
+              className="h-8 pl-8 pr-3 rounded-md bg-white dark:bg-[#0F0F12] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-200 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600 font-sans w-36 sm:w-44"
             />
           </div>
 
-          {/* Language filter */}
           {languages.length > 2 && (
             <select
               aria-label="Filter by language"
               value={selectedLanguage}
               onChange={(e) => setSelectedLanguage(e.target.value)}
-              className="h-8 px-2 rounded-lg bg-[#0B0F17] border border-slate-800 text-xs text-slate-300 font-mono focus:outline-none focus:border-violet-500"
+              className="h-8 px-2 rounded-md bg-white dark:bg-[#0F0F12] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-700 dark:text-zinc-300 font-sans focus:outline-none focus:border-zinc-400 dark:focus:border-zinc-600"
             >
               {languages.map((l) => (
                 <option key={l} value={l}>
@@ -99,11 +91,10 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
             </select>
           )}
 
-          {/* View All Button */}
           {onViewAll && repositories.length > (limit || 4) && (
             <button
               onClick={onViewAll}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-mono text-violet-300 hover:text-violet-200 transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#0F0F12] hover:bg-zinc-50 dark:hover:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-sans text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors"
             >
               <span>View all</span>
               <ArrowRight className="w-3 h-3" />
@@ -114,24 +105,22 @@ export const RecentProjects: React.FC<RecentProjectsProps> = ({
 
       {/* Projects Grid */}
       {filteredRepos.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredRepos.map((repo) => (
-            <ProjectCard
-              key={repo.id}
-              repo={repo}
-              onSelect={onSelectRepo}
-            />
+            <ProjectCard key={repo.id} repo={repo} onSelect={onSelectRepo} />
           ))}
         </div>
       ) : (
-        <div className="rounded-xl bg-[#0B0F17] border border-slate-800 p-6 text-center space-y-2">
-          <p className="text-xs text-slate-400">No repositories matched your filter.</p>
+        <div className="rounded-lg bg-white dark:bg-[#0F0F12] border border-zinc-200 dark:border-zinc-800/80 p-6 text-center space-y-2">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 font-sans">
+            No repositories matched your filter.
+          </p>
           <button
             onClick={() => {
               setSearchQuery('');
               setSelectedLanguage('all');
             }}
-            className="text-xs text-violet-400 hover:text-violet-300 font-mono underline"
+            className="text-xs text-zinc-900 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white font-sans underline"
           >
             Reset filter
           </button>

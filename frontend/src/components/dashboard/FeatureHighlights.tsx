@@ -8,7 +8,6 @@ import {
   Database,
   SearchCode,
   MessageSquareCode,
-  CheckCircle2,
 } from 'lucide-react';
 
 export const FeatureHighlights: React.FC = () => {
@@ -52,40 +51,35 @@ export const FeatureHighlights: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-4 pt-2">
-      <div className="flex items-center justify-between">
-        <div className="space-y-0.5">
-          <h2 className="text-sm sm:text-base font-semibold text-slate-100 font-sans">
-            Active Intelligence Subsystems
-          </h2>
-          <p className="text-xs text-slate-400">
-            End-to-end static analysis, local neural indexing, and grounded AI retrieval.
-          </p>
-        </div>
+    <div className="space-y-4 pt-8 border-t border-zinc-200/80 dark:border-zinc-800/60">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-zinc-950 dark:text-zinc-100 font-sans">
+          Intelligence Subsystems
+        </h2>
+        <p className="text-xs text-zinc-500 dark:text-zinc-400 font-sans hidden sm:block">
+          Local static analysis, neural vector indexing, and grounded repository Q&amp;A.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {subsystems.map((item) => {
           const Icon = item.icon;
           return (
             <div
               key={item.title}
-              className="rounded-xl bg-[#0D0F17] border border-white/[0.07] p-4 space-y-2 flex flex-col justify-between"
+              className="rounded-lg bg-white dark:bg-[#0F0F12] border border-zinc-200 dark:border-zinc-800/80 p-4 space-y-1.5"
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="w-7 h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                    <Icon className="w-4 h-4" />
-                  </div>
-                  <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>Active</span>
-                  </span>
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-md bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 shrink-0">
+                  <Icon className="w-3.5 h-3.5" />
                 </div>
-
-                <h3 className="text-xs sm:text-sm font-semibold text-slate-200">{item.title}</h3>
-                <p className="text-xs text-slate-400 leading-relaxed">{item.description}</p>
+                <h3 className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 font-sans truncate">
+                  {item.title}
+                </h3>
               </div>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-1 font-sans">
+                {item.description}
+              </p>
             </div>
           );
         })}

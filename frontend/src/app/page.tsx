@@ -3,13 +3,13 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Header } from '@/components/layout/Header';
-import { WelcomeSection } from '@/components/dashboard/WelcomeSection';
 import { RepoInputCard } from '@/components/dashboard/RepoInputCard';
 import { InspectedRepositoryCard } from '@/components/dashboard/InspectedRepositoryCard';
 import { FeatureHighlights } from '@/components/dashboard/FeatureHighlights';
 import { RecentProjects } from '@/components/dashboard/RecentProjects';
 import { ExploreView } from '@/components/views/ExploreView';
 import { SettingsView } from '@/components/views/SettingsView';
+import { CommandPaletteModal } from '@/components/common/CommandPaletteModal';
 import { RECENT_REPOSITORIES } from '@/data/mockData';
 import { NavSection, RepositoryItem, InspectRepoResponse, BackendHealth } from '@/types';
 
@@ -22,11 +22,36 @@ export default function Home() {
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [isBackendConnected, setIsBackendConnected] = useState<boolean | null>(null);
   const [backendHealth, setBackendHealth] = useState<BackendHealth | null>(null);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [requestedFile, setRequestedFile] = useState<{
+    path: string;
+    nonce: number;
+  } | null>(null);
 
   const repoInputRef = useRef<HTMLInputElement>(null);
-  const inspectedSectionRef = useRef<HTMLDivElement>(null);
 
   const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+
+  // Hydrate persisted theme preference (light by default)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const saved = localStorage.getItem('drishti-theme');
+      const initialTheme: 'light' | 'dark' = saved === 'dark' ? 'dark' : 'light';
+      setTheme(initialTheme);
+      document.documentElement.classList.toggle('dark', initialTheme === 'dark');
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      document.documentElement.classList.toggle('dark', next === 'dark');
+      localStorage.setItem('drishti-theme', next);
+      return next;
+    });
+  }, []);
 
   // Check FastAPI backend health on mount and periodically
   useEffect(() => {
@@ -60,22 +85,18 @@ export default function Home() {
     };
   }, [API_BASE]);
 
-  // Focus input handler wrapped with useCallback
-  const handleFocusInput = useCallback(() => {
-    if (currentSection !== 'dashboard') {
-      setCurrentSection('dashboard');
-    }
-    setTimeout(() => {
-      if (repoInputRef.current) {
-        repoInputRef.current.focus();
-        repoInputRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }, 100);
-  }, [currentSection]);
+  const handleOpenCommandPalette = useCallback(() => {
+    setIsCommandPaletteOpen(true);
+  }, []);
 
-  // Keyboard shortcut listener for / and Cmd+K / Ctrl+K
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        handleOpenCommandPalette();
+        return;
+      }
+
       if (
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA'
@@ -83,15 +104,15 @@ export default function Home() {
         return;
       }
 
-      if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'k')) {
+      if (e.key === '/') {
         e.preventDefault();
-        handleFocusInput();
+        handleOpenCommandPalette();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleFocusInput]);
+  }, [handleOpenCommandPalette]);
 
   const getLanguageColor = (lang?: string | null): string => {
     const colors: Record<string, string> = {
@@ -111,10 +132,9 @@ export default function Home() {
       Kotlin: '#A97BFF',
       Shell: '#89E051',
     };
-    return lang && colors[lang] ? colors[lang] : '#6366F1';
+    return lang && colors[lang] ? colors[lang] : '#71717A';
   };
 
-  // Real backend repository analysis handler
   const handleAnalyzeRepo = async (url: string) => {
     setIsAnalyzing(true);
     setAnalysisError(null);
@@ -140,7 +160,6 @@ export default function Home() {
       setInspectedRepoData(inspectData);
       setAnalysisError(null);
 
-      // Add to recent repositories as a real inspected item
       const newRepoItem: RepositoryItem = {
         id: `${inspectData.metadata.owner}-${inspectData.metadata.name}`,
         name: inspectData.metadata.name,
@@ -161,26 +180,28 @@ export default function Home() {
       };
 
       setRepositories((prev) => {
-        const filtered = prev.filter((r) => r.id !== newRepoItem.id);
+        const filtered = prev.filter(
+          (r) =>
+            !(
+              r.url.toLowerCase() === newRepoItem.url.toLowerCase() ||
+              (r.owner.toLowerCase() === newRepoItem.owner.toLowerCase() &&
+                r.name.toLowerCase() === newRepoItem.name.toLowerCase())
+            )
+        );
         return [newRepoItem, ...filtered];
       });
 
       if (currentSection !== 'dashboard') {
         setCurrentSection('dashboard');
       }
-
-      setTimeout(() => {
-        inspectedSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 100);
     } catch {
-      const msg = `Could not connect to DRISHTI FastAPI backend at ${API_BASE}. Ensure the backend server is running (uvicorn app.main:app).`;
+      const msg = `Could not connect to DRISHTI FastAPI backend at ${API_BASE}. Ensure the backend server is running.`;
       setAnalysisError(msg);
     } finally {
       setIsAnalyzing(false);
     }
   };
 
-  // Handle clicking a repository card in the recent grid
   const handleSelectRecentRepo = (repo: RepositoryItem) => {
     if (repo.metadata && repo.structure) {
       setInspectedRepoData({
@@ -190,16 +211,13 @@ export default function Home() {
       if (currentSection !== 'dashboard') {
         setCurrentSection('dashboard');
       }
-      setTimeout(() => {
-        inspectedSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 100);
     } else {
       handleAnalyzeRepo(repo.url);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#090A0F] text-slate-100 flex flex-col antialiased">
+    <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] text-zinc-950 dark:text-zinc-100 flex flex-col antialiased">
       {/* Sidebar Navigation */}
       <Sidebar
         currentSection={currentSection}
@@ -207,77 +225,58 @@ export default function Home() {
         isOpen={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         recentCount={repositories.length}
-        isBackendConnected={isBackendConnected}
-        backendHealth={backendHealth}
         onSelectPinnedRepo={(url) => {
           handleAnalyzeRepo(url);
         }}
       />
 
       {/* Main App Workspace */}
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
+      <div className="flex-1 lg:pl-56 flex flex-col min-h-screen">
         {/* Sticky Top Header */}
         <Header
           currentSection={currentSection}
           onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
-          onQuickFocusInput={handleFocusInput}
+          onQuickFocusInput={handleOpenCommandPalette}
           isBackendConnected={isBackendConnected}
           backendHealth={backendHealth}
+          activeRepoName={inspectedRepoData?.metadata.full_name}
+          onClearRepo={() => setInspectedRepoData(null)}
+          theme={theme}
+          onToggleTheme={toggleTheme}
         />
 
         {/* Dynamic Main Body Content */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto flex flex-col">
           {currentSection === 'dashboard' && (
             <>
-              {/* 1. Welcome Section (hidden in active workspace mode) */}
-              {!inspectedRepoData && (
-                <WelcomeSection onLearnMore={() => setCurrentSection('explore')} />
-              )}
+              {!inspectedRepoData ? (
+                <div className="max-w-5xl mx-auto px-6 sm:px-10 py-10 space-y-12 w-full">
+                  <RepoInputCard
+                    onAnalyze={handleAnalyzeRepo}
+                    inputRef={repoInputRef}
+                    isLoading={isAnalyzing}
+                    apiError={analysisError}
+                  />
 
-              {/* 2. Primary Repository Input */}
-              <RepoInputCard
-                onAnalyze={handleAnalyzeRepo}
-                inputRef={repoInputRef}
-                isLoading={isAnalyzing}
-                apiError={analysisError}
-              />
+                  <RecentProjects
+                    repositories={repositories}
+                    onSelectRepo={handleSelectRecentRepo}
+                    onViewAll={() => setCurrentSection('recent')}
+                    limit={3}
+                  />
 
-              {/* 3. Real Inspected Repository Workspace */}
-              {inspectedRepoData && (
-                <div ref={inspectedSectionRef} className="scroll-mt-20 space-y-3">
-                  <div className="flex items-center justify-between text-xs font-mono text-slate-400">
-                    <span className="truncate">
-                      Workspace /{' '}
-                      <span className="text-slate-200">{inspectedRepoData.metadata.full_name}</span>
-                    </span>
-                    <button
-                      onClick={() => {
-                        setInspectedRepoData(null);
-                        handleFocusInput();
-                      }}
-                      className="text-indigo-400 hover:text-indigo-300 transition-colors shrink-0"
-                    >
-                      &larr; Inspect Another
-                    </button>
-                  </div>
+                  <FeatureHighlights />
+                </div>
+              ) : (
+                <div className="flex-1 flex flex-col">
                   <InspectedRepositoryCard
                     key={inspectedRepoData.metadata.full_name}
                     data={inspectedRepoData}
                     onClear={() => setInspectedRepoData(null)}
+                    requestedFile={requestedFile}
                   />
                 </div>
               )}
-
-              {/* 4. Recent Projects */}
-              <RecentProjects
-                repositories={repositories}
-                onSelectRepo={handleSelectRecentRepo}
-                onViewAll={() => setCurrentSection('recent')}
-                limit={3}
-              />
-
-              {/* 5. Core Capabilities (hidden in active workspace mode) */}
-              {!inspectedRepoData && <FeatureHighlights />}
             </>
           )}
 
@@ -291,15 +290,13 @@ export default function Home() {
           )}
 
           {currentSection === 'recent' && (
-            <div className="space-y-6 animate-in fade-in duration-200">
+            <div className="space-y-6">
               {inspectedRepoData && (
-                <div className="mb-6">
-                  <InspectedRepositoryCard
-                    key={inspectedRepoData.metadata.full_name}
-                    data={inspectedRepoData}
-                    onClear={() => setInspectedRepoData(null)}
-                  />
-                </div>
+                <InspectedRepositoryCard
+                  key={inspectedRepoData.metadata.full_name}
+                  data={inspectedRepoData}
+                  onClear={() => setInspectedRepoData(null)}
+                />
               )}
               <RecentProjects
                 repositories={repositories}
@@ -315,22 +312,24 @@ export default function Home() {
             />
           )}
         </main>
-
-        {/* Global Footer */}
-        <footer className="mt-auto border-t border-white/[0.07] py-5 px-4 sm:px-6 lg:px-8 bg-[#090A0F] text-xs text-slate-500">
-          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="font-mono font-semibold text-slate-300">DRISHTI</span>
-              <span>—</span>
-              <span className="italic">See Beyond the Code.</span>
-            </div>
-            <p className="text-[11px] text-slate-500 font-mono tabular-nums">
-              {backendHealth?.version ? `v${backendHealth.version} · ` : ''}
-              AST Intelligence, FAISS Semantic Search &amp; Grounded RAG
-            </p>
-          </div>
-        </footer>
       </div>
+
+      {/* Global ⌘K Command Palette */}
+      <CommandPaletteModal
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onAnalyzeRepo={handleAnalyzeRepo}
+        activeRepo={inspectedRepoData}
+        onSelectFile={(filePath) => {
+          if (currentSection !== 'dashboard') {
+            setCurrentSection('dashboard');
+          }
+          setRequestedFile((prev) => ({
+            path: filePath,
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+        }}
+      />
     </div>
   );
 }

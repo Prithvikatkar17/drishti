@@ -2,16 +2,12 @@
 
 import React, { useState, useMemo, useRef } from 'react';
 import {
-  ArrowRight,
   AlertCircle,
-  CornerDownLeft,
   X,
-  Code2,
   Loader2,
   CheckCircle2,
 } from 'lucide-react';
 import { GithubIcon } from '@/components/common/GithubIcon';
-import { QUICK_REPOS } from '@/data/mockData';
 
 interface RepoInputCardProps {
   onAnalyze: (url: string) => void;
@@ -19,6 +15,12 @@ interface RepoInputCardProps {
   isLoading?: boolean;
   apiError?: string | null;
 }
+
+const QUICK_EXAMPLES = [
+  { label: 'shadcn-ui/ui', url: 'https://github.com/shadcn-ui/ui' },
+  { label: 'astral-sh/uv', url: 'https://github.com/astral-sh/uv' },
+  { label: 'fastapi/fastapi', url: 'https://github.com/fastapi/fastapi' },
+];
 
 export const RepoInputCard: React.FC<RepoInputCardProps> = ({
   onAnalyze,
@@ -31,14 +33,14 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
   const internalInputRef = useRef<HTMLInputElement>(null);
   const activeInputRef = externalInputRef || internalInputRef;
 
-  // Pure derived state parsing for GitHub repository URL
   const { parsedRepo, syntaxError } = useMemo(() => {
     const trimmed = repoUrl.trim();
     if (!trimmed) {
       return { parsedRepo: null, syntaxError: null };
     }
 
-    const githubRegex = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/.*)?$/;
+    const githubRegex =
+      /^(?:https?:\/\/)?(?:www\.)?github\.com\/([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/.*)?$/;
     const shorthandRegex = /^([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/)?$/;
     const sshRegex = /^git@github\.com:([a-zA-Z0-9_.-]+)\/([a-zA-Z0-9_.-]+?)(?:\.git|\/)?$/;
 
@@ -93,9 +95,7 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
   const handleSelectQuick = (url: string) => {
     setRepoUrl(url);
     setSubmitError(null);
-    if (activeInputRef.current) {
-      activeInputRef.current.focus();
-    }
+    onAnalyze(url);
   };
 
   const handleClear = () => {
@@ -107,114 +107,105 @@ export const RepoInputCard: React.FC<RepoInputCardProps> = ({
   };
 
   return (
-    <div className="rounded-2xl bg-[#0B0F17] border border-slate-800/90 p-5 sm:p-6 space-y-4">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Code2 className="w-4 h-4 text-violet-400" />
-          <h2 className="text-sm sm:text-base font-semibold text-slate-100 font-sans">
-            Analyze a Repository
-          </h2>
-        </div>
-
-        {parsedRepo && (
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/60 border border-emerald-700/50 text-emerald-300 text-xs font-mono">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Target: {parsedRepo.owner}/{parsedRepo.repo}</span>
-          </div>
-        )}
+    <div className="space-y-4">
+      {/* Borderless Hero Heading */}
+      <div className="space-y-1.5">
+        <h1 className="text-2xl sm:text-[26px] font-semibold text-zinc-950 dark:text-zinc-100 tracking-tight font-sans">
+          Inspect any GitHub repository
+        </h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 font-sans">
+          Explore AST symbol topology, cross-file dependencies, vector search, and grounded code Q&amp;A.
+        </p>
       </div>
 
-      {/* Main Input Form */}
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch gap-2">
-          <div className="relative flex-1 group">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500 group-focus-within:text-violet-400 transition-colors">
-              <GithubIcon className="w-4 h-4" />
-            </div>
+      {/* Sleek Command Input Bar */}
+      <form onSubmit={handleSubmit} className="space-y-2.5">
+        <div
+          className={`h-12 bg-white dark:bg-[#0F0F12] border rounded-lg flex items-center px-3.5 gap-3 shadow-sm transition-colors ${
+            activeError
+              ? 'border-rose-500/70'
+              : parsedRepo
+              ? 'border-zinc-400 dark:border-zinc-600'
+              : 'border-zinc-200 dark:border-zinc-800 focus-within:border-zinc-400 dark:focus-within:border-zinc-600'
+          }`}
+        >
+          <GithubIcon className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
 
-            <input
-              ref={activeInputRef}
-              type="text"
-              aria-label="GitHub Repository URL or owner/repo"
-              value={repoUrl}
-              onChange={(e) => {
-                setRepoUrl(e.target.value);
-                if (submitError) setSubmitError(null);
-              }}
-              placeholder="https://github.com/owner/repository or owner/repo (e.g. fastapi/fastapi)"
-              className={`w-full h-11 pl-10 pr-9 rounded-xl bg-[#070A10] border text-xs sm:text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none transition-colors font-mono ${
-                activeError
-                  ? 'border-rose-500/70 focus:border-rose-500'
-                  : parsedRepo
-                  ? 'border-emerald-500/60 focus:border-emerald-500'
-                  : 'border-slate-800 focus:border-violet-500'
-              }`}
-            />
+          <input
+            ref={activeInputRef}
+            type="text"
+            aria-label="GitHub Repository URL or owner/repo"
+            value={repoUrl}
+            onChange={(e) => {
+              setRepoUrl(e.target.value);
+              if (submitError) setSubmitError(null);
+            }}
+            placeholder="https://github.com/owner/repository or owner/repo"
+            className="flex-1 bg-transparent text-sm text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none font-sans min-w-0"
+          />
 
-            {repoUrl && (
-              <button
-                type="button"
-                onClick={handleClear}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-slate-300 transition-colors"
-                aria-label="Clear input"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
+          {parsedRepo && !activeError && (
+            <span className="hidden sm:inline-flex items-center gap-1 text-xs font-sans text-emerald-600 dark:text-emerald-400 shrink-0">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>
+                {parsedRepo.owner}/{parsedRepo.repo}
+              </span>
+            </span>
+          )}
+
+          {repoUrl && (
+            <button
+              type="button"
+              onClick={handleClear}
+              className="p-1 rounded text-zinc-400 hover:text-zinc-700 dark:text-zinc-500 dark:hover:text-zinc-200 transition-colors shrink-0"
+              aria-label="Clear input"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           <button
             type="submit"
-            disabled={!repoUrl.trim() || isLoading}
-            className={`h-11 px-5 rounded-xl flex items-center justify-center gap-2 font-medium text-xs sm:text-sm transition-colors ${
-              repoUrl.trim() && !isLoading
-                ? 'bg-violet-600 hover:bg-violet-500 text-white cursor-pointer active:scale-[0.99]'
-                : 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed'
-            }`}
+            disabled={isLoading}
+            className="px-4 py-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white disabled:opacity-50 text-white dark:text-zinc-950 text-xs font-medium font-sans transition-colors shrink-0 inline-flex items-center gap-1.5"
           >
             {isLoading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin text-violet-300" />
-                <span>Analyzing...</span>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <span>Inspecting...</span>
               </>
             ) : (
-              <>
-                <span>Analyze</span>
-                <CornerDownLeft className="w-3.5 h-3.5 opacity-60 hidden sm:inline" />
-              </>
+              <span>Inspect</span>
             )}
           </button>
         </div>
 
+        {/* Inline Quick-Try Links */}
+        <div className="flex items-center gap-2 flex-wrap text-xs font-sans text-zinc-500">
+          <span>Try:</span>
+          {QUICK_EXAMPLES.map((item, idx) => (
+            <React.Fragment key={item.label}>
+              <button
+                type="button"
+                onClick={() => handleSelectQuick(item.url)}
+                disabled={isLoading}
+                className="text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors disabled:opacity-50"
+              >
+                {item.label}
+              </button>
+              {idx < QUICK_EXAMPLES.length - 1 && <span className="text-zinc-300 dark:text-zinc-700">&middot;</span>}
+            </React.Fragment>
+          ))}
+        </div>
+
+        {/* Error Notice */}
         {activeError && (
-          <div className="flex items-center gap-1.5 text-xs text-rose-400 font-mono" role="alert">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/50 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 font-sans">
+            <AlertCircle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
             <span>{activeError}</span>
           </div>
         )}
       </form>
-
-      {/* Quick Suggestions Chips */}
-      <div className="pt-2 border-t border-slate-800/60 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] text-slate-500 font-mono">
-          Sample shortcuts:
-        </span>
-        {QUICK_REPOS.slice(0, 3).map((url) => {
-          const shortName = url.replace('https://github.com/', '');
-          return (
-            <button
-              key={url}
-              type="button"
-              onClick={() => handleSelectQuick(url)}
-              className="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-slate-400 hover:text-violet-300 hover:border-slate-700 transition-colors flex items-center gap-1.5"
-            >
-              <span>{shortName}</span>
-              <ArrowRight className="w-2.5 h-2.5 text-slate-500" />
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 };
