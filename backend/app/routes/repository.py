@@ -307,7 +307,7 @@ async def analyze_repository(payload: AnalyzeRepoRequest):
         target_paths = filter_service.select_priority_source_files(
             blob_paths,
             repo_name=repo,
-            limit=settings.MAX_FILES_PER_EXTRACTION,
+            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
         )
 
     # 4. Safe source code extraction
@@ -425,7 +425,7 @@ async def chunk_repository(payload: ChunkRepoRequest):
         target_paths = filter_service.select_priority_source_files(
             blob_paths,
             repo_name=repo,
-            limit=settings.MAX_FILES_PER_EXTRACTION,
+            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
         )
 
     # 4. Safe source code extraction
@@ -547,7 +547,7 @@ async def embed_repository(payload: EmbedRepoRequest):
         target_paths = filter_service.select_priority_source_files(
             blob_paths,
             repo_name=repo,
-            limit=settings.MAX_FILES_PER_EXTRACTION,
+            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
         )
 
     # 4. Safe source code extraction
@@ -679,7 +679,7 @@ async def store_repository_vectors(payload: StoreVectorsRequest):
         target_paths = filter_service.select_priority_source_files(
             blob_paths,
             repo_name=repo,
-            limit=settings.MAX_FILES_PER_EXTRACTION,
+            limit=min(settings.MAX_FILES_PER_EXTRACTION, 25),
         )
 
     # 4. Extract source files

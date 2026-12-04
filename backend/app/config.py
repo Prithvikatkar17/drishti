@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     EMBEDDING_MODEL_NAME: str = "jinaai/jina-embeddings-v2-base-code"
     EMBEDDING_DIMENSION: int = 768
     EMBEDDING_DEVICE: str = "cpu"
-    EMBEDDING_BATCH_SIZE: int = 16
+    EMBEDDING_BATCH_SIZE: int = 8
     EMBEDDING_CACHE_ENABLED: bool = True
     EMBEDDING_CACHE_DIR: str = ".cache/embeddings"
 

@@ -292,6 +292,30 @@ class FileFilterService:
         """
         return [p for p in paths if self.is_source_file(p)]
 
+    @staticmethod
+    def path_priority_tier(path: str, repo_name: str = "") -> int:
+        """
+        Return priority tier for a repository path:
+        - Tier 0: Core package/source dirs (<repo_short_name>/, src/, app/, etc.) and root entrypoints
+        - Tier 1: Other non-doc, non-test files
+        - Tier 2: Docs, examples, tutorials, tests, benchmarks, scripts
+        """
+        repo_short_name = repo_name.split("/")[-1].lower().strip()
+        segments = [s.lower() for s in path.replace("\\", "/").split("/") if s]
+        dirs = segments[:-1]
+        filename = segments[-1] if segments else ""
+
+        if any(seg in LOW_PRIORITY_DIR_SEGMENTS for seg in dirs):
+            return 2
+
+        if dirs and ((repo_short_name and dirs[0] == repo_short_name) or dirs[0] in PRIORITY_TOP_DIRS):
+            return 0
+
+        if not dirs and filename in PRIORITY_ROOT_ENTRYPOINTS:
+            return 0
+
+        return 1
+
     def select_priority_source_files(
         self,
         paths: list[str],
@@ -302,24 +326,6 @@ class FileFilterService:
         Filter to extractable source files and sort by priority tier so core
         library/application code is selected before docs, examples, or tests.
         """
-        repo_key = repo_name.lower().strip()
         candidates = [p for p in paths if self.is_source_file(p)]
-
-        def _priority_tier(path: str) -> int:
-            segments = [s.lower() for s in path.replace("\\", "/").split("/") if s]
-            dirs = segments[:-1]
-            filename = segments[-1] if segments else ""
-
-            if any(seg in LOW_PRIORITY_DIR_SEGMENTS for seg in dirs):
-                return 2
-
-            if dirs and (dirs[0] == repo_key or dirs[0] in PRIORITY_TOP_DIRS):
-                return 0
-
-            if not dirs and filename in PRIORITY_ROOT_ENTRYPOINTS:
-                return 0
-
-            return 1
-
-        candidates.sort(key=_priority_tier)
+        candidates.sort(key=lambda p: self.path_priority_tier(p, repo_name=repo_name))
         return candidates[:limit]

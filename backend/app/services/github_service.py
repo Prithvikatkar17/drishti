@@ -4,6 +4,7 @@ from typing import Tuple, Dict, Any, Optional, List
 import httpx
 
 from app.config import settings
+from app.services.file_filter_service import FileFilterService
 from app.models.repository import (
     RepositoryMetadata,
     RepositoryStructure,
@@ -284,15 +285,24 @@ class GitHubService:
             elif item_type == "tree":
                 total_directories += 1
 
-            if len(filtered_items) < settings.MAX_PREVIEW_ITEMS:
-                filtered_items.append(
-                    FileTreeItem(
-                        path=path,
-                        type=item_type,
-                        size=size,
-                        extension=extension,
-                    )
+            filtered_items.append(
+                FileTreeItem(
+                    path=path,
+                    type=item_type,
+                    size=size,
+                    extension=extension,
                 )
+            )
+
+        # When a large repository exceeds MAX_PREVIEW_ITEMS (e.g. thousands of docs/),
+        # prioritize core package/source paths before slicing so downstream extractors
+        # and the UI tree don't miss the actual codebase.
+        if len(filtered_items) > settings.MAX_PREVIEW_ITEMS:
+            filter_service = FileFilterService()
+            filtered_items.sort(
+                key=lambda item: filter_service.path_priority_tier(item.path, repo_name=repo)
+            )
+            filtered_items = filtered_items[: settings.MAX_PREVIEW_ITEMS]
 
         # Sort extensions by frequency
         sorted_extensions = dict(

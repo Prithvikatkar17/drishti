@@ -280,3 +280,20 @@ class TestHelpers:
         ]
         result = svc.select_priority_source_files(paths, repo_name="fastapi", limit=2)
         assert result == ["fastapi/applications.py", "fastapi/routing.py"]
+
+    def test_select_priority_source_files_normalizes_owner_repo_name(self, svc):
+        paths = [
+            "docs/en/docs/js/custom.js",
+            "tests/test_tutorial/test_first_steps.py",
+            "fastapi/applications.py",
+            "fastapi/routing.py",
+            "fastapi/params.py",
+        ]
+        result = svc.select_priority_source_files(paths, repo_name="fastapi/fastapi", limit=3)
+        assert result == [
+            "fastapi/applications.py",
+            "fastapi/routing.py",
+            "fastapi/params.py",
+        ]
+        assert all(p.startswith("fastapi/") and p.endswith(".py") for p in result)
+        assert not any(p.startswith("docs/") for p in result)

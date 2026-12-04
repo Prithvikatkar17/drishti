@@ -61,7 +61,7 @@ class EmbeddingService:
         self.model_name = model_name or getattr(settings, "EMBEDDING_MODEL_NAME", "jinaai/jina-embeddings-v2-base-code")
         self.dimensions = dimensions or getattr(settings, "EMBEDDING_DIMENSION", 768)
         self.device = device or getattr(settings, "EMBEDDING_DEVICE", "cpu")
-        self.batch_size = batch_size or getattr(settings, "EMBEDDING_BATCH_SIZE", 16)
+        self.batch_size = batch_size or getattr(settings, "EMBEDDING_BATCH_SIZE", 8)
         self.cache = cache_service or EmbeddingCacheService()
 
     # ------------------------------------------------------------------
@@ -91,6 +91,10 @@ class EmbeddingService:
                 self.device,
             )
             try:
+                import torch
+                if self.device == "cpu":
+                    torch.set_num_threads(4)
+
                 from transformers import AutoModel
 
                 model = AutoModel.from_pretrained(
@@ -294,7 +298,7 @@ class EmbeddingService:
         # 1. Jina models have a direct .encode() method
         if hasattr(model, "encode"):
             try:
-                raw_out = model.encode(safe_texts, max_length=8192)
+                raw_out = model.encode(safe_texts, max_length=512)
             except TypeError:
                 raw_out = model.encode(safe_texts)
 
