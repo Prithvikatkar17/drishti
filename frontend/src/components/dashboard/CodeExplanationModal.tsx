@@ -19,6 +19,7 @@ import {
   ExplainCodeResponse,
   ExplainDetailLevel,
 } from '@/types';
+import { streamCodeExplanation } from '@/lib/api';
 
 interface CodeExplanationModalProps {
   repoUrl: string;
@@ -184,11 +185,10 @@ export const CodeExplanationModal: React.FC<CodeExplanationModalProps> = ({
   gitRef,
   onClose,
 }) => {
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-
   const [detailLevel, setDetailLevel] = useState<ExplainDetailLevel>('detailed');
   const [retryNonce, setRetryNonce] = useState(0);
   const [loadedKey, setLoadedKey] = useState<string>('');
+  const [isStreaming, setIsStreaming] = useState(false);
   const [result, setResult] = useState<ExplainCodeResponse | null>(null);
   const [errorState, setErrorState] = useState<{
     type: 'unconfigured' | 'provider';
@@ -197,82 +197,94 @@ export const CodeExplanationModal: React.FC<CodeExplanationModalProps> = ({
   const [copied, setCopied] = useState(false);
 
   const currentKey = `${repoUrl}|${filePath}|${symbolName ?? ''}|${gitRef ?? ''}|${detailLevel}|${retryNonce}`;
-  const isLoading = loadedKey !== currentKey;
+  const isLoading = loadedKey !== currentKey && !isStreaming;
 
   useEffect(() => {
-    let ignore = false;
+    const controller = new AbortController();
 
-    const fetchExplanation = async () => {
-      try {
-        const payload: ExplainCodeRequest = {
-          url: repoUrl,
-          file_path: filePath,
-          ref: gitRef || null,
-          symbol_name: symbolName || null,
-          detail_level: detailLevel,
-        };
+    const runStream = async () => {
+      const payload: ExplainCodeRequest = {
+        url: repoUrl,
+        file_path: filePath,
+        ref: gitRef || null,
+        symbol_name: symbolName || null,
+        detail_level: detailLevel,
+      };
 
-        const res = await fetch(`${API_BASE}/api/repositories/explain`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+      setIsStreaming(false);
 
-        if (res.status === 503) {
-          const errJson = await res.json().catch(() => ({}));
-          if (!ignore) {
-            setResult(null);
-            setErrorState({
-              type: 'unconfigured',
-              message:
-                errJson.detail ||
-                'Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env.',
+      await streamCodeExplanation(
+        payload,
+        {
+          onMetadata: (meta) => {
+            if (controller.signal.aborted) return;
+            setErrorState(null);
+            setIsStreaming(true);
+            setResult({
+              owner: meta.owner,
+              repo: meta.repo,
+              file_path: meta.file_path,
+              language: meta.language,
+              symbol_name: meta.symbol_name,
+              symbol_kind: meta.symbol_kind,
+              start_line: meta.start_line,
+              end_line: meta.end_line,
+              detail_level: meta.detail_level,
+              explanation: '',
+              model: meta.model,
+              processing_time_ms: 0,
             });
+          },
+          onToken: (delta) => {
+            if (controller.signal.aborted) return;
+            setResult((prev) =>
+              prev ? { ...prev, explanation: prev.explanation + delta } : prev
+            );
+          },
+          onDone: (done) => {
+            if (controller.signal.aborted) return;
+            setResult((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    model: done.model || prev.model,
+                    processing_time_ms: done.latency_ms,
+                  }
+                : prev
+            );
+            setIsStreaming(false);
             setLoadedKey(currentKey);
-          }
-          return;
-        }
-
-        const data = await res.json();
-        if (!res.ok) {
-          if (!ignore) {
+          },
+          onError: (detail, statusCode) => {
+            if (controller.signal.aborted) return;
+            setIsStreaming(false);
             setResult(null);
-            setErrorState({
-              type: 'provider',
-              message: data.detail || `Explanation failed with HTTP ${res.status}`,
-            });
+            if (statusCode === 503) {
+              setErrorState({
+                type: 'unconfigured',
+                message:
+                  detail ||
+                  'Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env.',
+              });
+            } else {
+              setErrorState({
+                type: 'provider',
+                message: detail || 'Explanation request failed.',
+              });
+            }
             setLoadedKey(currentKey);
-          }
-          return;
-        }
-
-        if (!ignore) {
-          setErrorState(null);
-          setResult(data as ExplainCodeResponse);
-          setLoadedKey(currentKey);
-        }
-      } catch (err: unknown) {
-        if (!ignore) {
-          const msg =
-            err instanceof Error
-              ? err.message
-              : `Could not reach DRISHTI backend at ${API_BASE}.`;
-          setResult(null);
-          setErrorState({
-            type: 'provider',
-            message: msg,
-          });
-          setLoadedKey(currentKey);
-        }
-      }
+          },
+        },
+        controller.signal
+      );
     };
 
-    fetchExplanation();
+    void runStream();
 
     return () => {
-      ignore = true;
+      controller.abort();
     };
-  }, [API_BASE, repoUrl, filePath, symbolName, gitRef, detailLevel, retryNonce, currentKey]);
+  }, [repoUrl, filePath, symbolName, gitRef, detailLevel, retryNonce, currentKey]);
 
   const handleCopy = () => {
     if (result?.explanation) {
@@ -444,6 +456,12 @@ export const CodeExplanationModal: React.FC<CodeExplanationModalProps> = ({
           {!isLoading && result && (
             <div className="rounded-lg bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800/80 p-4">
               {renderExplanationMarkdown(result.explanation)}
+              {isStreaming && (
+                <span
+                  className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-zinc-900 dark:bg-zinc-100 animate-pulse"
+                  aria-hidden="true"
+                />
+              )}
             </div>
           )}
         </div>

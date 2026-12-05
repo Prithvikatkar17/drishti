@@ -10,7 +10,7 @@ import asyncio
 import json
 import logging
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -240,6 +240,141 @@ class LLMService:
             logger.error("Malformed Gemini API response format: %s", data)
             raise LLMProviderError(f"Could not parse Gemini API response: {str(exc)}") from exc
 
+    async def _stream_gemini(
+        self,
+        system_instruction: str,
+        user_prompt: str,
+        not_configured_message: str = (
+            "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI features."
+        ),
+    ) -> AsyncIterator[Tuple[str, str]]:
+        """
+        Stream text deltas from Gemini streamGenerateContent?alt=sse with
+        x-goog-api-key header auth and automatic failover on initial 429/503/504.
+        Yields (delta_text, used_model).
+        """
+        if not self.api_key or not self.api_key.strip():
+            raise LLMNotConfiguredError(not_configured_message)
+
+        request_body: Dict[str, Any] = {
+            "systemInstruction": {"parts": [{"text": system_instruction}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {
+                "temperature": 0.2,
+                "topP": 0.95,
+                "maxOutputTokens": 2048,
+            },
+        }
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": self.api_key.strip(),
+        }
+
+        retryable_statuses = (429, 503, 504)
+        fallback_raw = getattr(settings, "GEMINI_FALLBACK_MODEL", None)
+        fallback_model = (
+            fallback_raw.strip()
+            if isinstance(fallback_raw, str) and fallback_raw.strip()
+            else None
+        )
+        models_to_try: List[str] = [self.model]
+        if fallback_model and fallback_model != self.model:
+            models_to_try.append(fallback_model)
+
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                for model_idx, current_model in enumerate(models_to_try):
+                    has_fallback = model_idx < len(models_to_try) - 1
+                    stream_url = (
+                        f"https://generativelanguage.googleapis.com/v1beta/models/"
+                        f"{current_model}:streamGenerateContent?alt=sse"
+                    )
+
+                    async with client.stream(
+                        "POST",
+                        stream_url,
+                        json=request_body,
+                        headers=headers,
+                    ) as response:
+                        if response.status_code in retryable_statuses and has_fallback:
+                            logger.warning(
+                                "Gemini stream (%s) returned status %d; falling back to '%s'.",
+                                current_model,
+                                response.status_code,
+                                models_to_try[model_idx + 1],
+                            )
+                            continue
+
+                        if response.status_code != 200:
+                            err_bytes = await response.aread()
+                            err_text = err_bytes.decode("utf-8", errors="replace")
+                            logger.error(
+                                "Gemini stream (%s) failed with status %d: %s",
+                                current_model,
+                                response.status_code,
+                                err_text[:300],
+                            )
+                            raise LLMProviderError(
+                                f"Gemini API returned status {response.status_code}: {err_text[:300]}"
+                            )
+
+                        async for raw_line in response.aiter_lines():
+                            line = raw_line.strip()
+                            if not line or not line.startswith("data:"):
+                                continue
+                            payload_str = line[5:].strip()
+                            if not payload_str or payload_str == "[DONE]":
+                                continue
+                            try:
+                                chunk_data = json.loads(payload_str)
+                            except json.JSONDecodeError:
+                                continue
+
+                            candidates = chunk_data.get("candidates") or []
+                            if not candidates:
+                                continue
+                            parts = (candidates[0].get("content") or {}).get("parts") or []
+                            delta = "".join(p.get("text", "") for p in parts if "text" in p)
+                            if delta:
+                                yield delta, current_model
+                        return
+        except httpx.TimeoutException as exc:
+            logger.error("Gemini stream timed out after %s seconds: %s", self.timeout_seconds, exc)
+            raise LLMProviderError(f"Gemini API request timed out after {self.timeout_seconds}s.") from exc
+        except httpx.RequestError as exc:
+            logger.error("Gemini stream network error: %s", exc)
+            raise LLMProviderError(f"Network error communicating with Gemini API: {str(exc)}") from exc
+        except LLMProviderError:
+            raise
+        except Exception as exc:
+            logger.error("Unexpected error during Gemini stream: %s", exc)
+            raise LLMProviderError(f"Unexpected error calling LLM provider: {str(exc)}") from exc
+
+    def _build_answer_prompts(
+        self,
+        repo_identifier: str,
+        question: str,
+        chunks: List[Dict[str, Any]],
+    ) -> Tuple[str, str]:
+        context_text = self.build_context(chunks, self.max_context_chars)
+        system_instruction = (
+            "You are DRISHTI Code Assistant, an expert AI software engineer analyzing GitHub repositories.\n"
+            "Your task is to answer the user's question accurately and exclusively using the provided code snippets from the repository.\n\n"
+            "Strict Guidelines:\n"
+            "1. Answer ONLY using the provided code snippets. Do NOT fabricate or assume code not present in the snippets.\n"
+            "2. Always cite code sources inline using the format: [file_path:start_line-end_line] (e.g. [src/auth.py:12-45]).\n"
+            "3. If the provided code snippets do not contain enough information to answer the question, state that clearly and specify what details are missing.\n"
+            "4. Be concise, technically precise, and format all code tokens or blocks in Markdown."
+        )
+        user_prompt = (
+            f"Repository: {repo_identifier}\n\n"
+            f"Retrieved Code Context:\n"
+            f"{context_text}\n\n"
+            f"User Question: {question.strip()}\n\n"
+            f"Please answer the question based strictly on the retrieved code context above, citing locations with [file_path:start-end]."
+        )
+        return system_instruction, user_prompt
+
     async def generate_answer(
         self,
         repo_identifier: str,
@@ -250,26 +385,9 @@ class LLMService:
         Calls Gemini generateContent endpoint via httpx using provided code context.
         Returns (answer_text, model_name).
         """
-        context_text = self.build_context(chunks, self.max_context_chars)
-
-        system_instruction = (
-            "You are DRISHTI Code Assistant, an expert AI software engineer analyzing GitHub repositories.\n"
-            "Your task is to answer the user's question accurately and exclusively using the provided code snippets from the repository.\n\n"
-            "Strict Guidelines:\n"
-            "1. Answer ONLY using the provided code snippets. Do NOT fabricate or assume code not present in the snippets.\n"
-            "2. Always cite code sources inline using the format: [file_path:start_line-end_line] (e.g. [src/auth.py:12-45]).\n"
-            "3. If the provided code snippets do not contain enough information to answer the question, state that clearly and specify what details are missing.\n"
-            "4. Be concise, technically precise, and format all code tokens or blocks in Markdown."
+        system_instruction, user_prompt = self._build_answer_prompts(
+            repo_identifier, question, chunks
         )
-
-        user_prompt = (
-            f"Repository: {repo_identifier}\n\n"
-            f"Retrieved Code Context:\n"
-            f"{context_text}\n\n"
-            f"User Question: {question.strip()}\n\n"
-            f"Please answer the question based strictly on the retrieved code context above, citing locations with [file_path:start-end]."
-        )
-
         return await self._call_gemini(
             system_instruction=system_instruction,
             user_prompt=user_prompt,
@@ -278,7 +396,26 @@ class LLMService:
             ),
         )
 
-    async def explain_code(
+    async def stream_repository_answer(
+        self,
+        repo_identifier: str,
+        question: str,
+        chunks: List[Dict[str, Any]],
+    ) -> AsyncIterator[Tuple[str, str]]:
+        """Stream grounded repository Q&A tokens from Gemini."""
+        system_instruction, user_prompt = self._build_answer_prompts(
+            repo_identifier, question, chunks
+        )
+        async for delta, model_used in self._stream_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            not_configured_message=(
+                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable Repository Q&A."
+            ),
+        ):
+            yield delta, model_used
+
+    def _build_explain_prompts(
         self,
         repo_identifier: str,
         file_path: str,
@@ -291,10 +428,6 @@ class LLMService:
         imports: Optional[List[str]] = None,
         detail_level: str = "detailed",
     ) -> Tuple[str, str]:
-        """
-        Generates a structured, grounded AI explanation for a file or specific symbol.
-        Returns (explanation_text, model_name).
-        """
         max_chars = self.max_context_chars
         code_body = source_code or ""
         if len(code_body) > max_chars:
@@ -352,7 +485,37 @@ class LLMService:
             f"```\n\n"
             "Explain this code using the required sections: Purpose, How It Works, Key Dependencies/Interactions, and Notable Edge Cases."
         )
+        return system_instruction, user_prompt
 
+    async def explain_code(
+        self,
+        repo_identifier: str,
+        file_path: str,
+        language: str,
+        source_code: str,
+        symbol_name: Optional[str] = None,
+        symbol_kind: Optional[str] = None,
+        start_line: Optional[int] = None,
+        end_line: Optional[int] = None,
+        imports: Optional[List[str]] = None,
+        detail_level: str = "detailed",
+    ) -> Tuple[str, str]:
+        """
+        Generates a structured, grounded AI explanation for a file or specific symbol.
+        Returns (explanation_text, model_name).
+        """
+        system_instruction, user_prompt = self._build_explain_prompts(
+            repo_identifier=repo_identifier,
+            file_path=file_path,
+            language=language,
+            source_code=source_code,
+            symbol_name=symbol_name,
+            symbol_kind=symbol_kind,
+            start_line=start_line,
+            end_line=end_line,
+            imports=imports,
+            detail_level=detail_level,
+        )
         return await self._call_gemini(
             system_instruction=system_instruction,
             user_prompt=user_prompt,
@@ -360,6 +523,41 @@ class LLMService:
                 "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI Code Explanations."
             ),
         )
+
+    async def stream_code_explanation(
+        self,
+        repo_identifier: str,
+        file_path: str,
+        language: str,
+        source_code: str,
+        symbol_name: Optional[str] = None,
+        symbol_kind: Optional[str] = None,
+        start_line: Optional[int] = None,
+        end_line: Optional[int] = None,
+        imports: Optional[List[str]] = None,
+        detail_level: str = "detailed",
+    ) -> AsyncIterator[Tuple[str, str]]:
+        """Stream structured AI code explanation tokens from Gemini."""
+        system_instruction, user_prompt = self._build_explain_prompts(
+            repo_identifier=repo_identifier,
+            file_path=file_path,
+            language=language,
+            source_code=source_code,
+            symbol_name=symbol_name,
+            symbol_kind=symbol_kind,
+            start_line=start_line,
+            end_line=end_line,
+            imports=imports,
+            detail_level=detail_level,
+        )
+        async for delta, model_used in self._stream_gemini(
+            system_instruction=system_instruction,
+            user_prompt=user_prompt,
+            not_configured_message=(
+                "Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env to enable AI Code Explanations."
+            ),
+        ):
+            yield delta, model_used
 
     async def generate_architecture(
         self,

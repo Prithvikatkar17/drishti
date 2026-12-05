@@ -1,8 +1,10 @@
 import asyncio
+import json
 import time
 from typing import Optional, List
 
 from fastapi import APIRouter, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 
 from app.config import settings
 from app.models.repository import (
@@ -832,29 +834,15 @@ async def search_repository(payload: SearchRepoRequest):
 # Phase 6B: Repository Q&A (RAG) Endpoints
 # ---------------------------------------------------------------------------
 
-@router.post(
-    "/ask",
-    response_model=AskRepoResponse,
-    responses={
-        400: {"model": ErrorResponse, "description": "Invalid repository URL or question"},
-        404: {"model": ErrorResponse, "description": "Repository not indexed"},
-        502: {"model": ErrorResponse, "description": "LLM provider upstream error"},
-        503: {"model": ErrorResponse, "description": "LLM service not configured"},
-        500: {"model": ErrorResponse, "description": "Internal server or embedding error"},
-    },
-    summary="Repository Q&A (RAG) grounded in indexed code context",
-)
-async def ask_repository(payload: AskRepoRequest):
-    """
-    Code-grounded question answering for GitHub repositories:
-    1. Parses repository URL to resolve owner and repo.
-    2. Embeds the question via EmbeddingService (Phase 5B).
-    3. Retrieves top-k semantically relevant code chunks via VectorStoreService (Phase 5C/5D).
-    4. Filters for chunks with non-empty source_code (Phase 6A).
-    5. If no relevant chunks exist, returns a grounded response without calling Gemini.
-    6. Calls Gemini generateContent via LLMService (Phase 6B) with strict system instructions and citations.
-    7. Returns the answer with citation coordinates and processing time.
-    """
+def _format_sse_event(event: str, payload: dict) -> str:
+    """Format a single Server-Sent Event frame."""
+    return f"event: {event}\ndata: {json.dumps(payload)}\n\n"
+
+
+async def _prepare_ask_context(
+    payload: AskRepoRequest,
+) -> tuple[str, str, List[dict], List[AskCitationItem]]:
+    """Validate AskRepoRequest, embed question, and retrieve matching chunks."""
     github_service = GitHubService()
     try:
         owner, repo = github_service.parse_repo_url(payload.url)
@@ -864,13 +852,9 @@ async def ask_repository(payload: AskRepoRequest):
             detail=f"Invalid repository URL: {str(exc)}",
         )
 
-    start_time = time.perf_counter()
-
     embedding_service = EmbeddingService()
     vector_store_service = VectorStoreService()
-    llm_service = LLMService()
 
-    # 1. Embed user question
     try:
         question_vector = await embedding_service.embed_query(payload.question)
     except ValueError as exc:
@@ -889,7 +873,6 @@ async def ask_repository(payload: AskRepoRequest):
             detail=f"Question embedding generation error: {str(exc)}",
         )
 
-    # 2. Retrieve candidate chunks from FAISS & SQLite
     try:
         raw_results = await asyncio.to_thread(
             vector_store_service.search_vectors,
@@ -917,7 +900,6 @@ async def ask_repository(payload: AskRepoRequest):
             detail=f"Vector search failure: {str(exc)}",
         )
 
-    # 3. Filter to chunks with non-empty source_code
     valid_chunks: List[dict] = []
     citations: List[AskCitationItem] = []
 
@@ -938,7 +920,155 @@ async def ask_repository(payload: AskRepoRequest):
                 )
             )
 
-    # 4. Handle zero matching chunks gracefully without consuming LLM quota
+    return owner, repo, valid_chunks, citations
+
+
+async def _prepare_explain_context(
+    payload: ExplainCodeRequest,
+) -> tuple[str, str, str, str, str, Optional[str], Optional[str], int, int, List[str]]:
+    """Validate ExplainCodeRequest, extract file, and slice target symbol if requested."""
+    github_service = GitHubService()
+    try:
+        owner, repo = github_service.parse_repo_url(payload.url)
+    except (InvalidRepositoryURLError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid repository URL: {str(exc)}",
+        )
+
+    clean_path = payload.file_path.strip()
+    if not clean_path or ".." in clean_path or clean_path.startswith("/") or clean_path.startswith("\\"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid file path '{payload.file_path}': absolute paths and '..' are not permitted.",
+        )
+
+    extraction_service = CodeExtractionService()
+    filter_service = FileFilterService()
+    parser_service = ASTParserService()
+    symbol_service = SymbolIndexingService()
+
+    try:
+        extracted_files = await extraction_service.extract_files(
+            owner=owner,
+            repo=repo,
+            file_paths=[clean_path],
+            ref=payload.ref or "HEAD",
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Failed to extract file '{clean_path}': {str(exc)}",
+        )
+
+    if not extracted_files or not extracted_files[0].is_successful or extracted_files[0].content is None:
+        reason = (
+            extracted_files[0].error_message
+            if extracted_files and extracted_files[0].error_message
+            else f"status={extracted_files[0].status.value}" if extracted_files else "not found"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Could not extract file '{clean_path}' from '{owner}/{repo}': {reason}",
+        )
+
+    ef = extracted_files[0]
+    full_source = ef.content
+    lang = ef.language or filter_service.detect_language(clean_path) or "Unknown"
+
+    parse_res = parser_service.parse_source(
+        source_code=full_source,
+        language=lang,
+        file_path=clean_path,
+    )
+    file_symbols = symbol_service.extract_symbols(parse_res, clean_path)
+    imports = [s.name for s in file_symbols.symbols if s.symbol_type == "import"]
+    candidate_symbols = [s for s in file_symbols.symbols if s.symbol_type != "import"]
+
+    lines = full_source.splitlines()
+    total_lines = max(1, len(lines))
+
+    target_symbol_name: Optional[str] = None
+    target_symbol_kind: Optional[str] = None
+    target_start_line = 1
+    target_end_line = total_lines
+    target_source = full_source
+
+    if payload.symbol_name and payload.symbol_name.strip():
+        requested_sym = payload.symbol_name.strip()
+        matched_symbol = next(
+            (s for s in candidate_symbols if s.name == requested_sym),
+            None,
+        )
+        if matched_symbol is None:
+            matched_symbol = next(
+                (s for s in candidate_symbols if s.name.lower() == requested_sym.lower()),
+                None,
+            )
+
+        if matched_symbol is None:
+            available = [s.name for s in candidate_symbols[:10]]
+            if available:
+                avail_str = ", ".join(available)
+                detail_msg = (
+                    f"Symbol '{requested_sym}' was not found in '{clean_path}'. "
+                    f"Available symbols: {avail_str}"
+                )
+            else:
+                detail_msg = f"Symbol '{requested_sym}' was not found in '{clean_path}' (no symbols indexed)."
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=detail_msg,
+            )
+
+        target_symbol_name = matched_symbol.name
+        target_symbol_kind = matched_symbol.symbol_type
+        target_start_line = max(1, min(matched_symbol.start_line, total_lines))
+        target_end_line = max(target_start_line, min(matched_symbol.end_line, total_lines))
+        target_source = "\n".join(lines[target_start_line - 1 : target_end_line])
+
+    return (
+        owner,
+        repo,
+        clean_path,
+        lang,
+        target_source,
+        target_symbol_name,
+        target_symbol_kind,
+        target_start_line,
+        target_end_line,
+        imports,
+    )
+
+
+@router.post(
+    "/ask",
+    response_model=AskRepoResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid repository URL or question"},
+        404: {"model": ErrorResponse, "description": "Repository not indexed"},
+        502: {"model": ErrorResponse, "description": "LLM provider upstream error"},
+        503: {"model": ErrorResponse, "description": "LLM service not configured"},
+        500: {"model": ErrorResponse, "description": "Internal server or embedding error"},
+    },
+    summary="Repository Q&A (RAG) grounded in indexed code context",
+)
+async def ask_repository(payload: AskRepoRequest):
+    """
+    Code-grounded question answering for GitHub repositories:
+    1. Parses repository URL to resolve owner and repo.
+    2. Embeds the question via EmbeddingService (Phase 5B).
+    3. Retrieves top-k semantically relevant code chunks via VectorStoreService (Phase 5C/5D).
+    4. Filters for chunks with non-empty source_code (Phase 6A).
+    5. If no relevant chunks exist, returns a grounded response without calling Gemini.
+    6. Calls Gemini generateContent via LLMService (Phase 6B) with strict system instructions and citations.
+    7. Returns the answer with citation coordinates and processing time.
+    """
+    start_time = time.perf_counter()
+    owner, repo, valid_chunks, citations = await _prepare_ask_context(payload)
+    llm_service = LLMService()
+
+    # Handle zero matching chunks gracefully without consuming LLM quota
     if not valid_chunks:
         processing_time_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
         fallback_msg = (
@@ -993,6 +1123,74 @@ async def ask_repository(payload: AskRepoRequest):
     )
 
 
+@router.post(
+    "/ask/stream",
+    summary="Stream grounded repository Q&A tokens via Server-Sent Events",
+)
+async def stream_ask_repository_question(payload: AskRepoRequest):
+    """
+    Phase 8B: Live SSE streaming endpoint for Repository Q&A.
+    Emits `metadata` -> `token` -> `done` (or `error` on provider failure).
+    """
+    start_time = time.perf_counter()
+    owner, repo, valid_chunks, citations = await _prepare_ask_context(payload)
+    llm_service = LLMService()
+
+    async def event_generator():
+        try:
+            yield _format_sse_event(
+                "metadata",
+                {
+                    "owner": owner,
+                    "repo": repo,
+                    "sources": [c.model_dump() for c in citations],
+                    "model": llm_service.model,
+                },
+            )
+
+            if not valid_chunks:
+                fallback_msg = (
+                    f"No relevant indexed code chunks were found in '{owner}/{repo}' for this question "
+                    f"(min_similarity cutoff: {payload.min_similarity}). "
+                    "If this repository was indexed prior to Phase 6A, consider re-indexing it in Vector Store to ensure code snippets are persisted."
+                )
+                yield _format_sse_event("token", {"text": fallback_msg})
+                latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+                yield _format_sse_event("done", {"latency_ms": latency_ms, "model": "none"})
+                return
+
+            used_model = llm_service.model
+            async for delta, model_name in llm_service.stream_repository_answer(
+                repo_identifier=f"{owner}/{repo}",
+                question=payload.question,
+                chunks=valid_chunks,
+            ):
+                used_model = model_name
+                yield _format_sse_event("token", {"text": delta})
+
+            latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            yield _format_sse_event("done", {"latency_ms": latency_ms, "model": used_model})
+        except LLMNotConfiguredError as exc:
+            yield _format_sse_event("error", {"detail": str(exc), "status_code": 503})
+        except LLMProviderError as exc:
+            yield _format_sse_event(
+                "error", {"detail": f"LLM Provider Error: {str(exc)}", "status_code": 502}
+            )
+        except Exception as exc:
+            yield _format_sse_event(
+                "error", {"detail": f"Streaming Q&A failure: {str(exc)}", "status_code": 500}
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 # ---------------------------------------------------------------------------
 # Phase 7A: AI Code Explanations Endpoints
 # ---------------------------------------------------------------------------
@@ -1018,113 +1216,22 @@ async def explain_repository_code(payload: ExplainCodeRequest):
     4. Slices source code to the requested symbol's line range if symbol_name is provided.
     5. Calls LLMService.explain_code() with the requested detail_level.
     """
-    github_service = GitHubService()
-    try:
-        owner, repo = github_service.parse_repo_url(payload.url)
-    except (InvalidRepositoryURLError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid repository URL: {str(exc)}",
-        )
-
-    clean_path = payload.file_path.strip()
-    if not clean_path or ".." in clean_path or clean_path.startswith("/") or clean_path.startswith("\\"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid file path '{payload.file_path}': absolute paths and '..' are not permitted.",
-        )
-
     start_time = time.perf_counter()
-
-    extraction_service = CodeExtractionService()
-    filter_service = FileFilterService()
-    parser_service = ASTParserService()
-    symbol_service = SymbolIndexingService()
+    (
+        owner,
+        repo,
+        clean_path,
+        lang,
+        target_source,
+        target_symbol_name,
+        target_symbol_kind,
+        target_start_line,
+        target_end_line,
+        imports,
+    ) = await _prepare_explain_context(payload)
     llm_service = LLMService()
 
-    # 1. Extract the requested file
-    try:
-        extracted_files = await extraction_service.extract_files(
-            owner=owner,
-            repo=repo,
-            file_paths=[clean_path],
-            ref=payload.ref or "HEAD",
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Failed to extract file '{clean_path}': {str(exc)}",
-        )
-
-    if not extracted_files or not extracted_files[0].is_successful or extracted_files[0].content is None:
-        reason = (
-            extracted_files[0].error_message
-            if extracted_files and extracted_files[0].error_message
-            else f"status={extracted_files[0].status.value}" if extracted_files else "not found"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Could not extract file '{clean_path}' from '{owner}/{repo}': {reason}",
-        )
-
-    ef = extracted_files[0]
-    full_source = ef.content
-    lang = ef.language or filter_service.detect_language(clean_path) or "Unknown"
-
-    # 2. Parse AST and extract symbols/imports
-    parse_res = parser_service.parse_source(
-        source_code=full_source,
-        language=lang,
-        file_path=clean_path,
-    )
-    file_symbols = symbol_service.extract_symbols(parse_res, clean_path)
-    imports = [s.name for s in file_symbols.symbols if s.symbol_type == "import"]
-    candidate_symbols = [s for s in file_symbols.symbols if s.symbol_type != "import"]
-
-    lines = full_source.splitlines()
-    total_lines = max(1, len(lines))
-
-    target_symbol_name: Optional[str] = None
-    target_symbol_kind: Optional[str] = None
-    target_start_line = 1
-    target_end_line = total_lines
-    target_source = full_source
-
-    # 3. Slice to symbol if symbol_name is provided
-    if payload.symbol_name and payload.symbol_name.strip():
-        requested_sym = payload.symbol_name.strip()
-        matched_symbol = next(
-            (s for s in candidate_symbols if s.name == requested_sym),
-            None,
-        )
-        if matched_symbol is None:
-            matched_symbol = next(
-                (s for s in candidate_symbols if s.name.lower() == requested_sym.lower()),
-                None,
-            )
-
-        if matched_symbol is None:
-            available = [s.name for s in candidate_symbols[:10]]
-            if available:
-                avail_str = ", ".join(available)
-                detail_msg = (
-                    f"Symbol '{requested_sym}' was not found in '{clean_path}'. "
-                    f"Available symbols: {avail_str}"
-                )
-            else:
-                detail_msg = f"Symbol '{requested_sym}' was not found in '{clean_path}' (no symbols indexed)."
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=detail_msg,
-            )
-
-        target_symbol_name = matched_symbol.name
-        target_symbol_kind = matched_symbol.symbol_type
-        target_start_line = max(1, min(matched_symbol.start_line, total_lines))
-        target_end_line = max(target_start_line, min(matched_symbol.end_line, total_lines))
-        target_source = "\n".join(lines[target_start_line - 1 : target_end_line])
-
-    # 4. Generate AI explanation
+    # Generate AI explanation
     repo_identifier = f"{owner}/{repo}"
     try:
         explanation_text, model_name = await llm_service.explain_code(
@@ -1170,6 +1277,87 @@ async def explain_repository_code(payload: ExplainCodeRequest):
         explanation=explanation_text,
         model=model_name,
         processing_time_ms=processing_time_ms,
+    )
+
+
+@router.post(
+    "/explain/stream",
+    summary="Stream AI code explanation tokens via Server-Sent Events",
+)
+async def stream_explain_repository_code(payload: ExplainCodeRequest):
+    """
+    Phase 8B: Live SSE streaming endpoint for AI Code Explanations.
+    Emits `metadata` -> `token` -> `done` (or `error` on provider failure).
+    """
+    start_time = time.perf_counter()
+    (
+        owner,
+        repo,
+        clean_path,
+        lang,
+        target_source,
+        target_symbol_name,
+        target_symbol_kind,
+        target_start_line,
+        target_end_line,
+        imports,
+    ) = await _prepare_explain_context(payload)
+    llm_service = LLMService()
+
+    async def event_generator():
+        try:
+            yield _format_sse_event(
+                "metadata",
+                {
+                    "owner": owner,
+                    "repo": repo,
+                    "file_path": clean_path,
+                    "language": lang,
+                    "symbol_name": target_symbol_name,
+                    "symbol_kind": target_symbol_kind,
+                    "start_line": target_start_line,
+                    "end_line": target_end_line,
+                    "detail_level": payload.detail_level,
+                    "model": llm_service.model,
+                },
+            )
+
+            used_model = llm_service.model
+            async for delta, model_name in llm_service.stream_code_explanation(
+                repo_identifier=f"{owner}/{repo}",
+                file_path=clean_path,
+                language=lang,
+                source_code=target_source,
+                symbol_name=target_symbol_name,
+                symbol_kind=target_symbol_kind,
+                start_line=target_start_line,
+                end_line=target_end_line,
+                imports=imports,
+                detail_level=payload.detail_level,
+            ):
+                used_model = model_name
+                yield _format_sse_event("token", {"text": delta})
+
+            latency_ms = round((time.perf_counter() - start_time) * 1000.0, 2)
+            yield _format_sse_event("done", {"latency_ms": latency_ms, "model": used_model})
+        except LLMNotConfiguredError as exc:
+            yield _format_sse_event("error", {"detail": str(exc), "status_code": 503})
+        except LLMProviderError as exc:
+            yield _format_sse_event(
+                "error", {"detail": f"LLM Provider Error: {str(exc)}", "status_code": 502}
+            )
+        except Exception as exc:
+            yield _format_sse_event(
+                "error", {"detail": f"Streaming explanation failure: {str(exc)}", "status_code": 500}
+            )
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   MessageSquareCode,
   Send,
+  Square,
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
@@ -22,6 +23,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AskRepoRequest, AskRepoResponse, AskCitationItem } from '@/types';
+import { streamRepositoryQuestion } from '@/lib/api';
 
 interface AskRepoViewProps {
   owner: string;
@@ -194,8 +196,6 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
   onOpenVectorStore,
   onSelectFile,
 }) => {
-  const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
-
   const [question, setQuestion] = useState('');
   const [lastSubmittedQuestion, setLastSubmittedQuestion] = useState('');
   const [topK, setTopK] = useState<number>(6);
@@ -205,13 +205,27 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
   const [showSettings, setShowSettings] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [, startTransition] = useTransition();
+  const [isStreaming, setIsStreaming] = useState(false);
   const [history, setHistory] = useState<AskRepoResponse[]>([]);
   const [errorState, setErrorState] = useState<{
     type: 'unindexed' | 'unconfigured' | 'provider';
     message: string;
   } | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  const handleStopStream = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setIsLoading(false);
+    setIsStreaming(false);
+  };
 
   const handleAsk = async (overrideQuestion?: string) => {
     const q = (overrideQuestion ?? question).trim();
@@ -221,73 +235,105 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
       setQuestion(overrideQuestion);
     }
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     setLastSubmittedQuestion(q);
     setIsLoading(true);
+    setIsStreaming(false);
     setErrorState(null);
 
-    try {
-      const payload: AskRepoRequest = {
-        url: repoUrl,
-        question: q,
-        top_k: topK,
-        min_similarity: minSimilarity,
-        file_path_filter: filePathFilter.trim() ? filePathFilter.trim() : null,
-        language_filter: languageFilter !== 'All' ? languageFilter : null,
-      };
+    const payload: AskRepoRequest = {
+      url: repoUrl,
+      question: q,
+      top_k: topK,
+      min_similarity: minSimilarity,
+      file_path_filter: filePathFilter.trim() ? filePathFilter.trim() : null,
+      language_filter: languageFilter !== 'All' ? languageFilter : null,
+    };
 
-      const res = await fetch(`${API_BASE}/api/repositories/ask`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
+    let entryInserted = false;
 
-      if (res.status === 404) {
-        const data = await res.json().catch(() => ({}));
-        setErrorState({
-          type: 'unindexed',
-          message:
-            data.detail ||
-            `Repository '${owner}/${repo}' is not indexed yet. Index its vectors first to enable Q&A.`,
-        });
-        return;
-      }
+    await streamRepositoryQuestion(
+      payload,
+      {
+        onMetadata: (meta) => {
+          entryInserted = true;
+          setIsStreaming(true);
+          const initialEntry: AskRepoResponse = {
+            owner: meta.owner,
+            repo: meta.repo,
+            question: q,
+            answer: '',
+            model: meta.model,
+            citations: meta.sources || [],
+            processing_time_ms: 0,
+          };
+          setHistory((prev) => [initialEntry, ...prev]);
+          setQuestion('');
+        },
+        onToken: (delta) => {
+          setHistory((prev) => {
+            if (prev.length === 0) return prev;
+            const [first, ...rest] = prev;
+            return [{ ...first, answer: first.answer + delta }, ...rest];
+          });
+        },
+        onDone: (done) => {
+          setHistory((prev) => {
+            if (prev.length === 0) return prev;
+            const [first, ...rest] = prev;
+            return [
+              {
+                ...first,
+                model: done.model || first.model,
+                processing_time_ms: done.latency_ms,
+              },
+              ...rest,
+            ];
+          });
+          setIsStreaming(false);
+          setIsLoading(false);
+        },
+        onError: (detail, statusCode) => {
+          if (entryInserted) {
+            setHistory((prev) =>
+              prev.length > 0 && !prev[0].answer ? prev.slice(1) : prev
+            );
+          }
+          if (statusCode === 404) {
+            setErrorState({
+              type: 'unindexed',
+              message:
+                detail ||
+                `Repository '${owner}/${repo}' is not indexed yet. Index its vectors first to enable Q&A.`,
+            });
+          } else if (statusCode === 503) {
+            setErrorState({
+              type: 'unconfigured',
+              message:
+                detail ||
+                'Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env and restart the backend.',
+            });
+          } else {
+            setErrorState({
+              type: 'provider',
+              message: detail || 'Q&A streaming request failed.',
+            });
+          }
+          setIsStreaming(false);
+          setIsLoading(false);
+        },
+      },
+      controller.signal
+    );
 
-      if (res.status === 503) {
-        const data = await res.json().catch(() => ({}));
-        setErrorState({
-          type: 'unconfigured',
-          message:
-            data.detail ||
-            'Gemini API key is not configured. Set GEMINI_API_KEY in backend/.env and restart the backend.',
-        });
-        return;
-      }
-
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorState({
-          type: 'provider',
-          message: data.detail || `Q&A request failed with HTTP ${res.status}`,
-        });
-        return;
-      }
-
-      startTransition(() => {
-        setHistory((prev) => [data as AskRepoResponse, ...prev]);
-        setQuestion('');
-      });
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : `Could not reach DRISHTI backend at ${API_BASE}.`;
-      setErrorState({
-        type: 'provider',
-        message: msg,
-      });
-    } finally {
-      setIsLoading(false);
+    if (abortControllerRef.current === controller) {
+      abortControllerRef.current = null;
     }
+    setIsStreaming(false);
+    setIsLoading(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -379,23 +425,35 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
               )}
             </button>
 
-            <button
-              onClick={() => handleAsk()}
-              disabled={isLoading || !question.trim()}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-zinc-950 dark:text-white dark:text-zinc-950 disabled:opacity-50 font-medium text-xs transition-colors shadow-sm"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Asking...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Ask</span>
-                </>
-              )}
-            </button>
+            {isStreaming ? (
+              <button
+                type="button"
+                onClick={handleStopStream}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 font-medium text-xs transition-colors shadow-sm"
+                title="Stop streaming response"
+              >
+                <Square className="w-3 h-3 fill-current" />
+                <span>Stop</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => handleAsk()}
+                disabled={isLoading || !question.trim()}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 disabled:opacity-50 font-medium text-xs transition-colors shadow-sm"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Connecting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Ask</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
 
@@ -640,7 +698,15 @@ export const AskRepoView: React.FC<AskRepoViewProps> = ({
                 </div>
 
                 {/* Grounded Answer Body */}
-                <div className="p-4 bg-white dark:bg-[#0F0F12]">{renderFormattedAnswer(entry.answer)}</div>
+                <div className="p-4 bg-white dark:bg-[#0F0F12]">
+                  {renderFormattedAnswer(entry.answer)}
+                  {isStreaming && idx === 0 && (
+                    <span
+                      className="inline-block w-1.5 h-3.5 ml-1 align-middle bg-zinc-900 dark:bg-zinc-100 animate-pulse"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
 
                 {/* Sources & Citations */}
                 {entry.citations.length > 0 && (
