@@ -1,4 +1,4 @@
-# DRISHTI (दृष्टि) — See Beyond the Code
+# DRISHTI (दृष्टि) — See Beyond the Code (`v1.0.0`)
 
 > An AI-powered GitHub repository exploration, architectural intelligence, and code understanding platform.
 
@@ -19,7 +19,7 @@ Understanding large, complex, or unfamiliar codebases is one of the most persist
 
 ## 2. Key Features
 
-### Implemented Features (Phases 1–7)
+### Implemented Features (Phases 1–8B)
 
 * **GitHub Repository Inspection (Phase 2)**
   * Resolves public GitHub repository URLs and shorthands (`owner/repo`).
@@ -60,21 +60,28 @@ Understanding large, complex, or unfamiliar codebases is one of the most persist
   * Natural language and code similarity search over per-repository FAISS indexes via `POST /api/repositories/search`.
   * Over-fetching filters for `language_filter`, `file_path_filter`, `min_similarity`, and `top_k`, returning matched code snippets with line ranges.
 
-* **Repository Q&A — Grounded RAG (Phase 6)**
-  * Grounded architectural Q&A via `POST /api/repositories/ask` backed by Gemini (`LLMService`), returning formatted answers and clickable line-range citations.
+* **Repository Q&A — Grounded RAG (Phase 6 & Phase 8B)**
+  * Grounded architectural Q&A via `POST /api/repositories/ask` and live SSE token streaming via `POST /api/repositories/ask/stream` (`metadata` → `token` → `done`/`error`) backed by Gemini (`LLMService`) with automatic failover (`GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite"` on `429`/`503`/`504`).
+  * `AskRepoView.tsx` streams responses via native `fetch` + `ReadableStream` + `AbortSignal`, rendering clickable line-range citations, progressive cursor output, and a **Stop** abort control.
 
-* **AI Code Explanations (Phase 7)**
-  * File-level and AST-symbol explanations (`brief`, `detailed`, `beginner`) via `POST /api/repositories/explain` with `CodeExplanationModal`.
+* **AI Code Explanations (Phase 7 & Phase 8B)**
+  * File-level and AST-symbol explanations (`brief`, `detailed`, `beginner`) via `POST /api/repositories/explain` and live SSE token streaming via `POST /api/repositories/explain/stream` in `CodeExplanationModal.tsx` with progressive cursor rendering and abort-on-close cleanup.
 
-* **Developer Dashboard & Visual Explorer (Phases 1 & UI Refinements)**
-  * Built with Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS v4.
-  * Monochrome Linear/Cursor-inspired IDE workspace with Light Mode default + Light/Dark toggle, global `⌘K` Command Palette (`CommandPaletteModal`), integrated split-pane code viewer with line-range auto-scroll, interactive symbol tables, circular dependency alerts, semantic search, grounded Q&A, and AI code explanations.
+* **Dual-Mode AI & Deterministic Architecture Engine (Phase 8A)**
+  * `POST /api/repositories/architecture` supports three diagram modes:
+    * **`system` (AI)**: 4-signal synthesis (repository metadata, directory topology, `README.md` + manifest snippets, and AST symbols/dependency edges) via `LLMService`.
+    * **`dependency` (Instant / Offline)**: Deterministic AST Mermaid compiler in `ArchitectureService` with folder `subgraph` grouping, DFS circular dependency detection, and `node_file_map` click-to-open SVG node navigation.
+    * **`sequence` (AI)**: Execution sequence diagram synthesis across real entrypoints and classes.
+  * Persistent SQLite caching (`repository_analyses` and `repository_architectures` in `metadata.db`), Zoom In/Out/Reset controls, and client-side **SVG**, **2x PNG**, and **`{repo}-ARCHITECTURE.md`** exports in `ArchitectureView.tsx`.
+
+* **Developer Dashboard & Visual Explorer (Phases 1–8B)**
+  * Built with Next.js 16.5.0 (App Router), React 19, TypeScript, and Tailwind CSS v4.
+  * Monochrome Linear/Cursor-inspired IDE workspace with Light Mode default + Light/Dark toggle, global `⌘K` Command Palette (`CommandPaletteModal`), integrated split-pane code viewer with line-range auto-scroll, interactive symbol tables, circular dependency alerts, semantic search, live-streamed Q&A & code explanations, and dual-mode architecture diagrams.
 
 ---
 
 ### Planned Features (Future Phases)
 
-* **Architectural Diagram Generation**: Automated component topology and sequence diagram synthesis based on resolved dependency graphs.
 * **Local Open-Weight LLM Support**: Optional local inference adapters (e.g., Ollama / vLLM) alongside the Gemini REST RAG engine.
 
 ---
@@ -138,27 +145,29 @@ flowchart TD
     subgraph Client["Frontend Client (Next.js 16.5 / React 19)"]
         UI["Monochrome IDE Workspace & ⌘K Palette"]
         IntelView["AST & Dependency View"]
+        ArchView["ArchitectureView (Mermaid SVG/PNG/MD)"]
         ChunkView["Chunk Inspector"]
         EmbView["Embedding Inspector"]
         VectorView["FAISS Vector Store View"]
         SearchView["SemanticSearchView"]
-        AskView["AskRepoView"]
-        ExplainModal["CodeExplanationModal"]
+        AskView["AskRepoView (SSE Stream)"]
+        ExplainModal["CodeExplanationModal (SSE Stream)"]
     end
 
     subgraph Backend["Backend Engine (FastAPI / Python 3.10+)"]
-        API["FastAPI REST Endpoints (/api/repositories/*)"]
+        API["FastAPI REST & SSE Endpoints (/api/repositories/*)"]
         GHService["GitHubService (REST API v2022-11-28)"]
         FilterService["FileFilterService"]
         ExtractService["CodeExtractionService"]
         ASTService["ASTParserService (Tree-sitter)"]
         SymbolService["SymbolIndexingService"]
         DepService["DependencyAnalysisService"]
+        ArchService["ArchitectureService (Deterministic AST Mermaid)"]
         ChunkService["CodeChunkingService"]
         EmbService["EmbeddingService (Jina v2 Base Code)"]
         EmbCache["EmbeddingCacheService"]
-        VecStore["VectorStoreService (FAISS CPU)"]
-        LLMService["LLMService (Gemini REST)"]
+        VecStore["VectorStoreService (FAISS CPU & SQLite Cache)"]
+        LLMService["LLMService (Gemini REST + SSE + Failover)"]
     end
 
     subgraph Storage["Persistent Local Storage (.cache/)"]
@@ -173,8 +182,9 @@ flowchart TD
         Gemini["Google Gemini API"]
     end
 
-    UI -->|HTTP Requests| API
+    UI -->|HTTP & SSE Requests| API
     IntelView --> UI
+    ArchView --> UI
     ChunkView --> UI
     EmbView --> UI
     VectorView --> UI
@@ -191,6 +201,8 @@ flowchart TD
     API --> ASTService
     ASTService --> SymbolService
     SymbolService --> DepService
+    API --> ArchService
+    ArchService --> DepService
 
     API --> ChunkService
     ChunkService --> ASTService
@@ -207,7 +219,7 @@ flowchart TD
     VecStore --> EmbService
 
     API --> LLMService
-    LLMService -->|HTTPS| Gemini
+    LLMService -->|HTTPS / SSE| Gemini
     LLMService --> VecStore
 ```
 
@@ -221,6 +233,7 @@ flowchart TD
 | **Framework** | Next.js 16.5.0 | App Router, Turbopack, Server Components |
 | **UI Library** | React 19.3.0 | Modern declarative client components |
 | **Styling** | Tailwind CSS v4 | High-performance atomic utility styling |
+| **Diagrams** | Mermaid.js (`^12.4.1`) | Interactive SVG flowcharts, dependency graphs, & PNG/SVG export |
 | **Icons** | Lucide React | Developer-focused iconography |
 | **Language** | TypeScript 5 | Strict static typing and interface contracts |
 
@@ -264,6 +277,7 @@ drishti/
 │   │   ├── services/
 │   │   │   ├── __init__.py
 │   │   │   ├── ast_parser_service.py       # Tree-sitter multi-language parser & error recovery
+│   │   │   ├── architecture_service.py     # Deterministic AST-to-Mermaid compiler & cycle detector
 │   │   │   ├── code_chunking_service.py    # AST-aware chunking engine & SHA-256 hasher
 │   │   │   ├── code_extraction_service.py  # Safe GitHub base64 text extraction & limit guards
 │   │   │   ├── dependency_analysis_service.py # Import resolver & circular cycle DFS detector
@@ -271,8 +285,9 @@ drishti/
 │   │   │   ├── embedding_service.py        # Jina Code v2 model loader & normalized inference
 │   │   │   ├── file_filter_service.py      # Extension matcher & excluded directory filters
 │   │   │   ├── github_service.py           # GitHub REST API client & URL parsing
+│   │   │   ├── llm_service.py              # Gemini REST + SSE streaming client with model failover
 │   │   │   ├── symbol_indexing_service.py  # AST symbol extractor (classes, functions, etc.)
-│   │   │   └── vector_store_service.py     # FAISS IndexIDMap2 indexer & SQLite metadata store
+│   │   │   └── vector_store_service.py     # FAISS IndexIDMap2 indexer & SQLite metadata/arch cache
 │   │   ├── config.py                      # Global application settings & environment bindings
 │   │   ├── main.py                        # FastAPI entry point & CORS configuration
 │   │   └── __init__.py
@@ -312,22 +327,26 @@ drishti/
 │   │   │   ├── layout.tsx                 # Root layout component
 │   │   │   └── page.tsx                   # Main dashboard view controller
 │   │   ├── components/
-│   │   │   ├── common/                    # DrishtiLogo, GithubIcon, NoticeModal
+│   │   │   ├── common/                    # DrishtiLogo, GithubIcon, CommandPaletteModal
 │   │   │   ├── dashboard/
+│   │   │   │   ├── ArchitectureView.tsx   # Dual-mode Mermaid viewer, Zoom, SVG/2x PNG/MD export
+│   │   │   │   ├── AskRepoView.tsx        # Grounded RAG Q&A with live SSE token streaming
 │   │   │   │   ├── CodeChunkingView.tsx   # AST code chunks inspection panel
 │   │   │   │   ├── CodeEmbeddingView.tsx  # Normalized vector embedding modal
+│   │   │   │   ├── CodeExplanationModal.tsx # File & symbol AI explanations (SSE streamed)
 │   │   │   │   ├── CodeIntelligenceView.tsx # AST symbols & dependency graph view
-│   │   │   │   ├── CodeViewer.tsx         # Source file viewer with line numbering
 │   │   │   │   ├── FeatureHighlights.tsx  # Platform capability highlight cards
-│   │   │   │   ├── InspectedRepositoryCard.tsx # Main repository card & view triggers
+│   │   │   │   ├── InspectedRepositoryCard.tsx # Main repository card & split-pane code viewer
 │   │   │   │   ├── ProjectCard.tsx        # Repository overview cards
 │   │   │   │   ├── RecentProjects.tsx     # Recent search history
 │   │   │   │   ├── RepoInputCard.tsx      # Repository input & sample selectors
-│   │   │   │   ├── VectorStoreView.tsx    # FAISS vector storage dashboard
-│   │   │   │   └── WelcomeSection.tsx     # Hero banner & platform introduction
+│   │   │   │   ├── SemanticSearchView.tsx # Natural language & code similarity search
+│   │   │   │   └── VectorStoreView.tsx    # FAISS vector storage dashboard
 │   │   │   ├── layout/                    # Header and Sidebar navigation components
 │   │   │   └── views/                     # ExploreView and SettingsView
 │   │   ├── data/                          # Sample project definitions & mock data
+│   │   ├── lib/
+│   │   │   └── api.ts                     # Native fetch SSE stream readers & AbortSignal helpers
 │   │   └── types/
 │   │       └── index.ts                   # TypeScript interfaces matching backend models
 │   ├── package.json                       # Frontend Node.js dependencies & scripts
@@ -444,7 +463,7 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
 
 | Method | Endpoint | Purpose | Request Body |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/health` | Verify backend health & token configuration | None |
+| `GET` | `/health` | Verify backend health, version (`1.0.0`), & token status | None |
 | `POST` | `/api/repositories/inspect` | Fetch repository metadata & recursive file tree | `{"url": "owner/repo"}` |
 | `POST` | `/api/repositories/files` | Safely extract raw UTF-8 source-code contents | `{"url": "...", "file_paths": [...]}` |
 | `POST` | `/api/repositories/analyze` | Parse AST, index symbols & build dependency graph | `{"url": "...", "ref": "main"}` |
@@ -453,7 +472,10 @@ All API routes are served under the prefix `/api/repositories` (except `/health`
 | `POST` | `/api/repositories/store-vectors` | Index embeddings into FAISS and store SQLite metadata | `{"url": "...", "ref": "main"}` |
 | `POST` | `/api/repositories/search` | Semantic code search across indexed vector store | `{"url": "...", "query": "...", "top_k": 10}` |
 | `POST` | `/api/repositories/ask` | Grounded Repository Q&A (RAG) via Gemini REST API | `{"url": "...", "question": "...", "top_k": 6}` |
+| `POST` | `/api/repositories/ask/stream` | Live SSE token-streamed Repository Q&A (`text/event-stream`) | `{"url": "...", "question": "...", "top_k": 6}` |
 | `POST` | `/api/repositories/explain` | Generate AI explanation for a file or AST symbol | `{"url": "...", "file_path": "...", "detail_level": "detailed"}` |
+| `POST` | `/api/repositories/explain/stream` | Live SSE token-streamed AI explanation (`text/event-stream`) | `{"url": "...", "file_path": "...", "detail_level": "detailed"}` |
+| `POST` | `/api/repositories/architecture` | Generate `system`, deterministic `dependency`, or `sequence` diagram | `{"url": "...", "diagram_type": "system"}` |
 | `GET` | `/api/repositories/vector-stats` | Get index statistics and stored vector counts | Query: `?owner=...&repo=...` |
 | `DELETE`| `/api/repositories/vectors` | Delete stored vectors for an isolated repository | `{"owner": "...", "repo": "..."}` |
 
@@ -655,14 +677,15 @@ FAISS indices are configured as `IndexIDMap2(IndexFlatIP)`:
 | **Phase 5D**| Semantic Code Search | Completed | Query embedding, over-fetching FAISS similarity search, and interactive UI. |
 | **Phase 6** | Local Source Persistence & Grounded Repo Q&A | Completed | SQLite `source_code` persistence + migration, Gemini REST RAG (`/ask`), and Ask AI UI with clickable citations. |
 | **Phase 7** | AI Code Explanations | Completed | File & AST-symbol explanations (`/explain`) with `brief`/`detailed`/`beginner` modes and interactive modal UI. |
+| **Phase 8A**| Dual-Mode Architecture Engine | Completed | `/architecture` (`system`, offline deterministic AST `dependency`, and `sequence` diagrams), SQLite caches, Gemini failover, Zoom, click-to-open SVG nodes, and SVG/2x PNG/MD exports. |
+| **Phase 8B**| Live SSE Token Streaming | Completed | `/ask/stream` and `/explain/stream` SSE endpoints + native `fetch` `ReadableStream` UI with progressive cursor and **Stop** abort controls. |
 
 ---
 
 ## 12. Future Roadmap
 
-* **Architectural Diagram Generation & Synthesis**
-  * Automatic synthesis of README documentation and architectural component topology diagrams from resolved dependency graphs.
-  * Optional local open-weight model adapters (e.g., Ollama / vLLM) for air-gapped Q&A.
+* **Local Open-Weight LLM Support**
+  * Optional local open-weight model adapters (e.g., Ollama / vLLM) for air-gapped Q&A and explanations.
 
 * **Advanced Architectural Topologies**
   * Interactive 2D/3D force-directed dependency graph visualization.
@@ -685,7 +708,7 @@ pytest -v
 ```
 
 **Verified Test Metrics**:
-* **168 Tests Collected**: 167 automated unit and integration tests passing, 1 live GitHub API test skipped when unauthenticated.
+* **219 Tests Collected**: 218 automated unit and integration tests passing, 1 live GitHub API test skipped when unauthenticated.
 * **Test Coverage Areas**:
   * Tree-sitter AST parsing across all 8 supported languages.
   * Symbol indexing and parent-child hierarchy verification.

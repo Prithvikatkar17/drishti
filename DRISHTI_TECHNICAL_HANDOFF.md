@@ -1,11 +1,11 @@
 # DRISHTI (दृष्टि) — Technical Handoff & Codebase Audit
 
 **Project**: DRISHTI — See Beyond the Code  
-**Document**: Technical Handoff & Architecture Audit (`v0.9.0`)  
+**Document**: Technical Handoff & Architecture Audit (`v1.0.0`)  
 **Repository**: `https://github.com/Prithvikatkar17/drishti.git`  
 **Current Branch**: `main`  
-**Current Milestone Completed**: Phases 1–7 (`v0.9.0` — Semantic Search, Grounded RAG Q&A, AI Code Explanations, Monochrome IDE Workspace + Light/Dark Theme & `⌘K` Command Palette)  
-**Test Suite**: `206 passed, 1 skipped` (`pytest`) | `tsc --noEmit`, `eslint`, and `next build` passing  
+**Current Milestone Completed**: Phases 1–8B (`v1.0.0` — Dual-Mode Architecture Engine, Live SSE Token Streaming, Semantic Search, Grounded RAG Q&A, AI Code Explanations, Monochrome IDE Workspace + Light/Dark Theme & `⌘K` Command Palette)  
+**Test Suite**: `218 passed, 1 skipped` (`pytest`) | `tsc --noEmit`, `eslint`, and `next build` passing  
 
 ---
 
@@ -13,7 +13,7 @@
 
 DRISHTI is an AI-powered GitHub repository exploration and code intelligence platform. It ingests public GitHub repositories without requiring local cloning or code execution, deconstructs source code into concrete syntax trees (CST/AST) across 8 programming languages, extracts semantic code symbols, models cross-file dependencies and circular imports, partitions code into AST-bounded chunks, generates 768-dimensional normalized dense vector embeddings using a local transformer model (`jinaai/jina-embeddings-v2-base-code`), and stores these vectors in an isolated, persistent local FAISS index with synchronized SQLite metadata.
 
-This document serves as an exhaustive technical handoff verifying every implemented service against actual codebase files, active API schemas, dependencies, and test results for `v0.9.0` (Phases 1–7).
+This document serves as an exhaustive technical handoff verifying every implemented service against actual codebase files, active API schemas, dependencies, and test results for `v1.0.0` (Phases 1–8B).
 
 ---
 
@@ -31,8 +31,10 @@ Every feature listed below has been verified against the physical source code on
 | **Phase 5B**| **Local Code Embedding Generation** | `backend/app/services/embedding_service.py`<br>`backend/app/services/embedding_cache_service.py`<br>`frontend/src/components/dashboard/CodeEmbeddingView.tsx` | Local inference using `jinaai/jina-embeddings-v2-base-code`. Generates 768-D vectors with unit $L_2$ normalization ($\|\mathbf{v}\|_2 = 1.0$). Two-tier cache (in-memory + SQLite WAL database at `.cache/embeddings/embeddings.db`) keyed by `(model_name, content_hash)`. Lazy thread-safe singleton model initialization on CPU. |
 | **Phase 5C**| **Persistent Local Vector Storage** | `backend/app/services/vector_store_service.py`<br>`frontend/src/components/dashboard/VectorStoreView.tsx` | Indexes normalized vectors into thread-safe (`RLock`) FAISS `IndexIDMap2(IndexFlatIP)` for inner-product cosine similarity. Synchronizes 64-bit integer IDs with SQLite metadata at `.cache/vector_store/metadata.db`. Supports incremental deduplication, stale chunk pruning, and `force_rebuild`. |
 | **Phase 5D**| **Semantic Code Search Engine** | `backend/app/services/vector_store_service.py`<br>`backend/app/services/embedding_service.py`<br>`frontend/src/components/dashboard/SemanticSearchView.tsx` | Single-query embedding (`embed_query`) + FAISS inner-product search (`POST /api/repositories/search`) with `min_similarity`, `language_filter`, `file_path_filter`, and jump-to-line navigation. |
-| **Phase 6**| **Grounded RAG Repository Q&A** | `backend/app/services/llm_service.py`<br>`frontend/src/components/dashboard/AskRepoView.tsx` | Grounded repository Q&A (`POST /api/repositories/ask`) via Gemini REST (`gemini-3.5-flash-lite` default) with clickable line-range citations and session history. |
-| **Phase 7**| **AI Code Explanations** | `backend/app/services/llm_service.py`<br>`frontend/src/components/dashboard/CodeExplanationModal.tsx` | Targeted file and AST-symbol explanations (`brief`, `detailed`, `beginner`) via `POST /api/repositories/explain` with retryable Gemini calls. |
+| **Phase 6**| **Grounded RAG Repository Q&A** | `backend/app/services/llm_service.py`<br>`frontend/src/components/dashboard/AskRepoView.tsx` | Grounded repository Q&A (`POST /api/repositories/ask`) via Gemini REST (`gemini-3.5-flash-lite` default, `GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite"` failover on `429`/`503`/`504`) with clickable line-range citations and session history. |
+| **Phase 7**| **AI Code Explanations** | `backend/app/services/llm_service.py`<br>`frontend/src/components/dashboard/CodeExplanationModal.tsx` | Targeted file and AST-symbol explanations (`brief`, `detailed`, `beginner`) via `POST /api/repositories/explain` with retryable Gemini calls and model failover. |
+| **Phase 8A**| **Dual-Mode Architecture Engine** | `backend/app/services/architecture_service.py`<br>`backend/app/services/llm_service.py`<br>`backend/app/services/vector_store_service.py`<br>`frontend/src/components/dashboard/ArchitectureView.tsx` | `POST /api/repositories/architecture` supporting `system` (4-signal AI synthesis), `dependency` (offline deterministic AST Mermaid compiler in `ArchitectureService` with folder `subgraph` grouping, DFS circular cycle detection, and `node_file_map` click-to-open SVG node navigation), and `sequence` (AI execution sequence diagram). Backed by SQLite caches (`repository_analyses` and `repository_architectures` in `metadata.db`), Zoom controls, and client-side **SVG**, **2x PNG**, and **`{repo}-ARCHITECTURE.md`** exports. |
+| **Phase 8B**| **Live SSE Token Streaming** | `backend/app/services/llm_service.py`<br>`backend/app/routes/repository.py`<br>`frontend/src/lib/api.ts`<br>`frontend/src/components/dashboard/AskRepoView.tsx`<br>`frontend/src/components/dashboard/CodeExplanationModal.tsx` | `POST /api/repositories/ask/stream` and `POST /api/repositories/explain/stream` returning `StreamingResponse` (`text/event-stream`) with `metadata` → `token` → `done` (or `error`) frames. Native `fetch` + `ReadableStream` + `AbortSignal` streaming in `AskRepoView.tsx` and `CodeExplanationModal.tsx` with progressive cursor rendering and **Stop** abort controls. |
 
 ---
 
@@ -47,10 +49,11 @@ drishti/
 │   │   │   └── repository.py                  # Pydantic schemas: inspect, AST, chunks, embed, vector-store
 │   │   ├── routes/
 │   │   │   ├── __init__.py
-│   │   │   └── repository.py                  # All 12 API route handlers (/api/repositories/*)
+│   │   │   └── repository.py                  # All 14 /api/repositories/* route handlers
 │   │   ├── services/
 │   │   │   ├── __init__.py                     # Clean namespace exports of all backend services
 │   │   │   ├── ast_parser_service.py           # Tree-sitter multi-language parser & error recovery
+│   │   │   ├── architecture_service.py         # Deterministic AST Mermaid compiler & cycle detector
 │   │   │   ├── code_chunking_service.py        # AST-aware chunking engine & SHA-256 hasher
 │   │   │   ├── code_extraction_service.py      # Concurrent GitHub base64 text extraction & limit guards
 │   │   │   ├── dependency_analysis_service.py  # Import resolver & circular cycle DFS detector
@@ -58,12 +61,12 @@ drishti/
 │   │   │   ├── embedding_service.py            # Jina Code v2 model loader & normalized inference
 │   │   │   ├── file_filter_service.py          # Extension matcher, priority tiering, & exclusion filters
 │   │   │   ├── github_service.py               # GitHub REST API client & URL parsing
-│   │   │   ├── llm_service.py                  # Gemini REST client for /ask and /explain
+│   │   │   ├── llm_service.py                  # Gemini REST + SSE streaming client with model failover
 │   │   │   ├── symbol_indexing_service.py      # AST symbol extractor (classes, functions, etc.)
-│   │   │   └── vector_store_service.py         # Thread-safe FAISS IndexIDMap2 indexer & SQLite metadata store
+│   │   │   └── vector_store_service.py         # Thread-safe FAISS IndexIDMap2 indexer & SQLite metadata/arch cache
 │   │   ├── config.py                          # Global application settings & environment bindings
 │   │   ├── main.py                            # FastAPI entry point & CORS configuration
-│   │   └── __init__.py                         # Version metadata (__version__ = "0.9.0")
+│   │   └── __init__.py                         # Version metadata (__version__ = "1.0.0")
 │   ├── scripts/
 │   │   ├── run_full_verification.py           # End-to-end real Jina model verification script
 │   │   └── verification_results.json          # Recorded performance & mathematical correctness metrics
@@ -107,23 +110,27 @@ drishti/
 │   │   │   ├── layout.tsx                     # Root layout component
 │   │   │   └── page.tsx                       # Main dashboard view controller
 │   │   ├── components/
-│   │   │   ├── common/                        # DrishtiLogo, GithubIcon, NoticeModal
+│   │   │   ├── common/                        # DrishtiLogo, GithubIcon, CommandPaletteModal
 │   │   │   ├── dashboard/
+│   │   │   │   ├── ArchitectureView.tsx       # Dual-mode Mermaid viewer, Zoom, SVG/2x PNG/MD export
+│   │   │   │   ├── AskRepoView.tsx            # Grounded RAG Q&A with live SSE token streaming
 │   │   │   │   ├── CodeChunkingView.tsx       # AST code chunks inspection panel
 │   │   │   │   ├── CodeEmbeddingView.tsx      # Normalized vector embedding modal
+│   │   │   │   ├── CodeExplanationModal.tsx   # File & symbol AI explanations (SSE streamed)
 │   │   │   │   ├── CodeIntelligenceView.tsx   # AST symbols & dependency graph view
-│   │   │   │   ├── CodeViewer.tsx             # Source file viewer with line numbering
 │   │   │   │   ├── FeatureHighlights.tsx      # Platform capability highlight cards
-│   │   │   │   ├── InspectedRepositoryCard.tsx # Main repository card & view triggers
+│   │   │   │   ├── InspectedRepositoryCard.tsx # Main repository card & split-pane code viewer
 │   │   │   │   ├── ProjectCard.tsx            # Repository overview cards
 │   │   │   │   ├── RecentProjects.tsx         # Recent search history
 │   │   │   │   ├── RepoInputCard.tsx          # Repository input & sample selectors
-│   │   │   │   ├── VectorStoreView.tsx        # FAISS vector storage dashboard
-│   │   │   │   └── WelcomeSection.tsx         # Hero banner & platform introduction
+│   │   │   │   ├── SemanticSearchView.tsx     # Natural language & code similarity search
+│   │   │   │   └── VectorStoreView.tsx        # FAISS vector storage dashboard
 │   │   │   ├── layout/                        # Header and Sidebar navigation components
 │   │   │   └── views/                         # ExploreView and SettingsView
 │   │   ├── data/
 │   │   │   └── mockData.ts                    # Sample repositories & pre-configured defaults
+│   │   ├── lib/
+│   │   │   └── api.ts                         # Native fetch SSE stream readers & AbortSignal helpers
 │   │   └── types/
 │   │       └── index.ts                       # TypeScript interfaces matching backend models
 │   ├── package.json                           # Frontend Node.js dependencies & scripts
@@ -140,13 +147,19 @@ drishti/
 
 | Method | Path | Request Body | Response Model | Description |
 | :---: | :--- | :--- | :--- | :--- |
-| `GET` | `/health` | None | `dict` | Returns backend service status, version (`0.6.0`), and token presence. |
+| `GET` | `/health` | None | `dict` | Returns backend service status, version (`1.0.0`), and token presence. |
 | `POST`| `/api/repositories/inspect` | `InspectRepoRequest` | `InspectRepoResponse` | Validates repository URL and retrieves real-time metadata and recursive file topology. |
 | `POST`| `/api/repositories/files` | `FilesRequest` | `FilesResponse` | Safely extracts source-code contents for requested or auto-discovered source files. |
-| `POST`| `/api/repositories/analyze` | `AnalyzeRepoRequest` | `AnalyzeRepoResponse` | Parses AST, indexes symbols, and computes cross-file dependency graph and circular dependencies. |
+| `POST`| `/api/repositories/analyze` | `AnalyzeRepoRequest` | `AnalyzeRepoResponse` | Parses AST, indexes symbols, and computes cross-file dependency graph and circular dependencies (cached in `repository_analyses`). |
 | `POST`| `/api/repositories/chunk` | `ChunkRepoRequest` | `ChunkRepoResponse` | Deconstructs eligible source files into AST-aware code chunks with SHA-256 hashes. |
 | `POST`| `/api/repositories/embed` | `EmbedRepoRequest` | `EmbedRepoResponse` | Generates 768-D normalized vectors using local Jina Code v2 model with SQLite caching. |
 | `POST`| `/api/repositories/store-vectors` | `StoreVectorsRequest` | `StoreVectorsResponse` | End-to-end pipeline: chunks, embeds, indexes into FAISS, and writes metadata to SQLite. |
+| `POST`| `/api/repositories/search` | `SearchRepoRequest` | `SearchRepoResponse` | Semantic code similarity search across repository FAISS index. |
+| `POST`| `/api/repositories/ask` | `AskRepoRequest` | `AskRepoResponse` | Grounded Repository Q&A (RAG) via Gemini REST API with automatic model failover. |
+| `POST`| `/api/repositories/ask/stream` | `AskRepoRequest` | `StreamingResponse` (`text/event-stream`) | Live SSE token-streamed Repository Q&A (`metadata` → `token` → `done`/`error`). |
+| `POST`| `/api/repositories/explain` | `ExplainCodeRequest` | `ExplainCodeResponse` | AI explanation for a file or AST symbol (`brief`, `detailed`, `beginner`). |
+| `POST`| `/api/repositories/explain/stream` | `ExplainCodeRequest` | `StreamingResponse` (`text/event-stream`) | Live SSE token-streamed AI explanation (`metadata` → `token` → `done`/`error`). |
+| `POST`| `/api/repositories/architecture` | `ArchitectureRequest` | `ArchitectureResponse` | Generates `system` (AI), `dependency` (offline deterministic AST Mermaid), or `sequence` (AI) architecture diagrams with SQLite caching. |
 | `GET` | `/api/repositories/vector-stats` | None (Query parameters) | `VectorStatsResponse` | Returns global or repository-specific vector counts, dimensions, model, and index type. |
 | `DELETE`| `/api/repositories/vectors` | `DeleteVectorsRequest` | `DeleteVectorsResponse` | Deletes vector indexes and metadata for a specific repository with strict multi-repo safety. |
 
@@ -312,10 +325,11 @@ Phase 5C is **100% complete and verified**:
 
 ---
 
-## 9. Completed Phases 5D–7 Summary (`v0.9.0`)
+## 9. Completed Phases 5D–8B Summary (`v1.0.0`)
 
-Phases 5D (Semantic Code Search), 6 (Grounded RAG Q&A), and 7 (AI Code Explanations) are now implemented and verified alongside the monochrome IDE workspace (`Next.js 16.5.0`, Light Mode default + Light/Dark toggle, and `⌘K` Command Palette):
+Phases 5D (Semantic Code Search), 6 (Grounded RAG Q&A), 7 (AI Code Explanations), 8A (Dual-Mode Architecture Engine), and 8B (Live SSE Token Streaming) are now implemented and verified alongside the monochrome IDE workspace (`Next.js 16.5.0`, Light Mode default + Light/Dark toggle, and `⌘K` Command Palette):
 - `POST /api/repositories/search` (`SearchRepoRequest` / `SearchRepoResponse`) + `SemanticSearchView.tsx`
-- `POST /api/repositories/ask` (`AskRepoRequest` / `AskRepoResponse`) + `AskRepoView.tsx`
-- `POST /api/repositories/explain` (`ExplainCodeRequest` / `ExplainCodeResponse`) + `CodeExplanationModal.tsx`
-- Full backend suite: **206 passed, 1 skipped** (`pytest -v`).
+- `POST /api/repositories/ask` & `POST /api/repositories/ask/stream` (`AskRepoRequest` / `AskRepoResponse` / SSE) + `AskRepoView.tsx`
+- `POST /api/repositories/explain` & `POST /api/repositories/explain/stream` (`ExplainCodeRequest` / `ExplainCodeResponse` / SSE) + `CodeExplanationModal.tsx`
+- `POST /api/repositories/architecture` (`ArchitectureRequest` / `ArchitectureResponse`: `system`, deterministic `dependency`, `sequence`) + `ArchitectureService` + `ArchitectureView.tsx`
+- Full backend suite: **218 passed, 1 skipped** (`pytest -v`).
